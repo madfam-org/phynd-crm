@@ -2,7 +2,7 @@
  * PhyndCRM's native MCP: switch, scope, readers, protocol constants.
  *
  * `POST /mcp` answers only while `PHYND_CRM_MCP_ENABLED` is exactly `true`
- * AND Janua machine tokens are configured (`docs/MACHINE_AUTH.md`); otherwise
+ * AND the Janua machine tenant binding is configured (`docs/NATIVE_MCP.md`); otherwise
  * every method is 404, before any token is read. The owner turns it on;
  * agents never do. Operations: `docs/NATIVE_MCP.md`.
  *
@@ -22,6 +22,8 @@
  */
 
 export const MCP_ENABLED_ENV = 'PHYND_CRM_MCP_ENABLED'
+export const MCP_TENANT_ENV = 'PHYND_CRM_MCP_TENANT_ID'
+export const MCP_JANUA_ORG_ENV = 'PHYND_CRM_MCP_JANUA_ORG_ID'
 export const MCP_READ_CLIENTS_ENV = 'PHYND_CRM_MCP_READ_CLIENTS'
 export const MCP_UNMASKED_CLIENTS_ENV = 'PHYND_CRM_MCP_UNMASKED_CLIENTS'
 

@@ -46,6 +46,7 @@ vi.mock('@phynd/logging', () => ({
 
 import { DELETE, GET, OPTIONS, PATCH, POST, PUT } from '@/app/mcp/route'
 import { UNKNOWN_CLIENT_ADDRESS } from '@/lib/client-address'
+import { machineAuthConfig } from '@/lib/trpc/machine-auth'
 
 const READERS = `${CLIENT_ID}@${ORG_ID}`
 const ALLOWED = { allowed: true, remaining: 1, retryAfterMs: 0, unavailable: false }
@@ -121,6 +122,22 @@ describe('the switch (off by default)', () => {
       expect(logCalls[0]?.[1]).toEqual({ event: 'mcp_not_configured' })
     },
   )
+
+  it('uses only the dedicated binding for admitted masked readers while tRPC stays unconfigured', async () => {
+    vi.stubEnv('PHYND_CRM_MACHINE_TENANT_ID', '')
+    vi.stubEnv('PHYND_CRM_MACHINE_JANUA_ORG_ID', '')
+    vi.stubEnv('PHYND_CRM_MCP_TENANT_ID', 'madfam')
+    vi.stubEnv('PHYND_CRM_MCP_JANUA_ORG_ID', ORG_ID)
+    vi.stubEnv('DATABASE_URL', 'postgres://fixture/staging')
+    vi.stubEnv('PHYND_CRM_MCP_UNMASKED_CLIENTS', '')
+    expect(machineAuthConfig()).toBeNull()
+
+    const token = await reader()
+    const response = await POST(mcpRequest(rpc('tools/list'), { bearer: token }))
+    expect(response.status).toBe(200)
+    expect((await response.json()).result.tools).toHaveLength(6)
+    expect(lastAudit()).toMatchObject({ masked: true, tenantId: 'madfam' })
+  })
 
   it('on → only POST speaks; every other method is 405', async () => {
     for (const handler of [GET, DELETE, PUT, PATCH, OPTIONS]) {

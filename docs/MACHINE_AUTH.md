@@ -55,8 +55,8 @@ query and `<router>:write` for a mutation. So the entry above reaches every
 
 The native MCP ([NATIVE_MCP.md](./NATIVE_MCP.md)) shares this verifier
 (`verifyMachineIdentity`: signature, issuer, audience, machine claims, lifetime)
-and the tenant binding below, but not this table: its scope
-`phynd-crm-pipeline:read` is deliberately absent here, so it opens no tRPC
+and can use a dedicated tenant and organization binding
+([NATIVE_MCP.md](./NATIVE_MCP.md)). Its scope `phynd-crm-pipeline:read` is deliberately absent here, so it opens no tRPC
 procedure, and no scope in this table opens an MCP tool.
 
 A new entry is a new reviewed machine edge: name the scope
@@ -73,9 +73,9 @@ other caller-supplied value are ignored; the tenant is
 Janua-signed `org_id` equals `PHYND_CRM_MACHINE_JANUA_ORG_ID`. The client is
 therefore org-bound in Janua to the organization that owns that CRM tenant.
 
-One tenant per deployment is deliberate: phynd has no stored mapping from Janua
-organizations to tenants yet, and an explicit single pair cannot be widened by
-a caller. Supporting several tenants means replacing the pair with an explicit
+One tenant per machine surface is deliberate. Phynd has no stored mapping from
+Janua organizations to tenants yet, and each explicit pair is set by the
+deployment. Supporting several tenants means replacing the pair with an explicit
 `org_id → tenant` table, not trusting a header.
 
 ## Configuration

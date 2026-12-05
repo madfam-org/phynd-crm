@@ -12,9 +12,8 @@
  *   3. its client id is bound to that organization in
  *      `PHYND_CRM_MCP_READ_CLIENTS`.
  *
- * The tenant is the deployment's machine tenant (`PHYND_CRM_MACHINE_TENANT_ID`),
- * bound to the signed `org_id`. Nothing the caller sends (Host, headers,
- * arguments) can choose another.
+ * The MCP deployment sets its tenant and Janua organization together.
+ * The signed `org_id` must match that binding. Caller input never selects it.
  *
  * Masking is decided here too: every caller is masked unless its
  * `client@org` is in `PHYND_CRM_MCP_UNMASKED_CLIENTS` and that whole list is
@@ -35,8 +34,10 @@ import type { AuthContext } from '@phynd/types/auth'
 import {
   MCP_ENABLED_ENV,
   MCP_INTERNAL_SCOPES,
+  MCP_JANUA_ORG_ENV,
   MCP_READ_CLIENTS_ENV,
   MCP_READ_SCOPE,
+  MCP_TENANT_ENV,
   MCP_UNMASKED_CLIENTS_ENV,
   mcpEnabled,
   parseReadClients,
@@ -81,8 +82,29 @@ export type McpSwitch =
 /** Read per request, so turning the switch off needs no code change. */
 export function mcpSwitch(env: Env = process.env): McpSwitch {
   if (!mcpEnabled(env[MCP_ENABLED_ENV])) return { state: 'off' }
-  const config = machineAuthConfig(env)
+  const config = mcpMachineAuthConfig(env)
   return config ? { state: 'on', config } : { state: 'unconfigured' }
+}
+
+const JANUA_ORG_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+function mcpMachineAuthConfig(env: Env): MachineAuthConfig | null {
+  const tenant = env[MCP_TENANT_ENV]
+  const organization = env[MCP_JANUA_ORG_ENV]
+  // Preserve existing shared bindings until a dedicated pair is configured.
+  if (tenant === undefined && organization === undefined) return machineAuthConfig(env)
+  if (!organization || !JANUA_ORG_UUID.test(organization.trim())) return null
+  const config = machineAuthConfig({
+    AUTH_JANUA_ISSUER: env.AUTH_JANUA_ISSUER,
+    PHYND_CRM_MACHINE_AUDIENCE: env.PHYND_CRM_MACHINE_AUDIENCE,
+    PHYND_CRM_MACHINE_TENANT_ID: tenant,
+    PHYND_CRM_MACHINE_JANUA_ORG_ID: organization,
+  })
+  if (!config) return null
+  // The DB client would otherwise fall back to the default DB for any tenant.
+  const databaseKey =
+    config.tenantId === 'madfam' ? 'DATABASE_URL' : `DATABASE_URL_${config.tenantId.toUpperCase()}`
+  return env[databaseKey]?.trim() ? config : null
 }
 
 function refuse(

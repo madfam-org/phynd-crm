@@ -19,10 +19,16 @@ Code: `apps/web/src/app/mcp/route.ts`, `apps/web/src/lib/mcp/`.
 or rate limiter is touched. Read per request. The owner turns it on; agents
 never do.
 
-The switch also needs Janua machine tokens configured (`AUTH_JANUA_ISSUER`,
-`PHYND_CRM_MACHINE_TENANT_ID`, `PHYND_CRM_MACHINE_JANUA_ORG_ID`, see
-[MACHINE_AUTH.md](./MACHINE_AUTH.md)). Switched on without them, `/mcp` stays 404
-and the web log carries `web:mcp` event `mcp_not_configured`.
+For a new MCP deployment, configure `AUTH_JANUA_ISSUER` and the dedicated pair
+`PHYND_CRM_MCP_TENANT_ID` and `PHYND_CRM_MCP_JANUA_ORG_ID`. The default `madfam`
+tenant uses that deployment's `DATABASE_URL`. Other tenants require their own
+`DATABASE_URL_<TENANT>` to prevent a fallback to the default database.
+
+When both dedicated variables are absent, an existing deployment keeps its
+shared [machine binding](./MACHINE_AUTH.md). Setting either dedicated variable
+requires the complete dedicated pair and its database binding. Incomplete or
+invalid configuration keeps `/mcp` at 404 with the `mcp_not_configured` event.
+The dedicated variables leave tRPC's machine configuration unchanged.
 
 ## Transport
 
@@ -56,7 +62,7 @@ Authorization is the MCP's own (`apps/web/src/lib/mcp/auth.ts`), and all three h
 
 | Check | Rule | Refusal |
 | --- | --- | --- |
-| Organization | token `org_id` = `PHYND_CRM_MACHINE_JANUA_ORG_ID` | 403 `foreign_organization` |
+| Organization | token `org_id` equals the configured MCP Janua organization | 403 `foreign_organization` |
 | Scope | the `scope` claim holds `phynd-crm-pipeline:read`, matched exactly (space-separated tokens, never a prefix) | 403 `insufficient_scope` |
 | Readers list | the client id is bound to that organization in `PHYND_CRM_MCP_READ_CLIENTS` | 403 `client_not_allowed` |
 
@@ -71,10 +77,9 @@ The scope is separate from the tRPC machine path in both directions:
 procedure), and `phynd-crm-engagements:read` opens no MCP tool.
 
 **Tenant.** The caller never chooses it. Every call runs as
-`service:<client_id>` in `PHYND_CRM_MACHINE_TENANT_ID`; the Host header, any
-other header and every argument are ignored for tenancy (no tool has a tenant
-argument). Isolation between tenants is the deployment's database split
-([TENANT_DATABASE_STRATEGY.md](./TENANT_DATABASE_STRATEGY.md)).
+`service:<client_id>` in the deployment's configured MCP tenant. The Host
+header, other headers and tool arguments cannot select another tenant. Isolation
+comes from the deployment's database split ([tenant database strategy](./TENANT_DATABASE_STRATEGY.md)).
 
 Answers before JSON-RPC, in order:
 
@@ -251,9 +256,11 @@ work, and until it exists rows are deleted by hand
 
 ## Enabling it (owner steps; agents never do these)
 
-Prerequisite: Janua machine tokens are already on for this deployment
-(`PHYND_CRM_MACHINE_TENANT_ID` and `PHYND_CRM_MACHINE_JANUA_ORG_ID` set, see
-[MACHINE_AUTH.md](./MACHINE_AUTH.md)).
+Prerequisites include a documented owner-approved audit retention period and
+verified staging data isolation. For a new MCP binding, use the dedicated
+`PHYND_CRM_MCP_TENANT_ID` and `PHYND_CRM_MCP_JANUA_ORG_ID` pair with the existing
+Janua issuer. Use the approved staging database for the selected tenant. The
+shared tRPC machine settings are a separate access change.
 
 1. **Reserve the scope in Janua.** Add `phynd-crm-pipeline:read` to Janua's
    reserved PhyndCRM scopes (audience `phynd-crm` is already reserved), merge
@@ -263,7 +270,7 @@ Prerequisite: Janua machine tokens are already on for this deployment
    the owner names, declare a Janua client in the ecosystem OIDC provisioning
    registry with `audience: phynd-crm`, `grant_types: [client_credentials]`,
    `allowed_scopes: [phynd-crm-pipeline:read]`, org-bound to the organization
-   of `PHYND_CRM_MACHINE_JANUA_ORG_ID`, and provision it (the first run creates
+   of `PHYND_CRM_MCP_JANUA_ORG_ID`, and provision it (the first run creates
    the client and prints its `jnc_…` id; the secret goes to the consumer
    through intake, never to chat or git). Run `enclii secrets provision oidc`
    under the admin profile (`--profile admin`) with `--platform` set to the
@@ -275,15 +282,18 @@ Prerequisite: Janua machine tokens are already on for this deployment
 3. **Promote this code** as usual (`promote-to-prod.yml`); the route ships off.
    The PreSync migration job applies `0019` (`mcp_call_audit`); without that
    table every tool call answers `audit_unavailable`.
-4. **Allowlist the client and turn the switch on.** Both values are plain
-   configuration (identifiers, not secrets), declared like the deployment's
-   other non-secret env: add them under `containers[web].env` in
-   `infra/k8s/overlays/staging/web-deployment.patch.yaml` first and, once the
-   staging smoke passes, in `infra/k8s/production/web-deployment.yaml`, each as
-   its own reviewed change that Argo CD syncs. Use the `jnc_…` id from step 2
-   and the organization UUID of `PHYND_CRM_MACHINE_JANUA_ORG_ID`:
+4. **Configure the binding, allowlist the client, and turn the switch on.** The
+   identifiers and switch are deployment configuration. Configure the staging
+   web deployment first, then confirm the exact staging binding. Once the
+   staging smoke passes, use a separate reviewed production change. Argo CD
+   syncs each deployment change. Use the `jnc_…` id from step 2,
+   the approved tenant, and the same organization UUID throughout:
 
    ```yaml
+   - name: PHYND_CRM_MCP_TENANT_ID
+     value: "<tenant_id>"
+   - name: PHYND_CRM_MCP_JANUA_ORG_ID
+     value: "<janua_org_uuid>"
    - name: PHYND_CRM_MCP_READ_CLIENTS
      value: "<jnc_consumer_client_id>@<janua_org_uuid>"
    - name: PHYND_CRM_MCP_ENABLED

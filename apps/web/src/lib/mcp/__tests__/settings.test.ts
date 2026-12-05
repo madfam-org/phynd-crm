@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { machineAuthConfig } from '@/lib/trpc/machine-auth'
+
 import { mcpSwitch } from '../auth'
 import { MCP_READ_SCOPE, mcpEnabled, parseReadClients } from '../settings'
 
@@ -55,6 +57,61 @@ describe('mcpSwitch', () => {
         tenantId: 'madfam',
         januaOrgId: MACHINE.PHYND_CRM_MACHINE_JANUA_ORG_ID,
       },
+    })
+  })
+})
+
+describe('the dedicated MCP binding', () => {
+  const dedicated = {
+    AUTH_JANUA_ISSUER: MACHINE.AUTH_JANUA_ISSUER,
+    PHYND_CRM_MCP_TENANT_ID: 'madfam',
+    PHYND_CRM_MCP_JANUA_ORG_ID: '00000000-0000-4000-8000-00000000a002',
+    DATABASE_URL: 'postgres://fixture/staging',
+  }
+
+  it('keeps the switch off and tRPC unconfigured with dedicated values alone', () => {
+    expect(mcpSwitch(dedicated)).toEqual({ state: 'off' })
+    const enabled = { ...dedicated, PHYND_CRM_MCP_ENABLED: 'true' }
+    expect(machineAuthConfig(enabled)).toBeNull()
+    expect(mcpSwitch(enabled)).toMatchObject({
+      state: 'on',
+      config: {
+        tenantId: dedicated.PHYND_CRM_MCP_TENANT_ID,
+        januaOrgId: dedicated.PHYND_CRM_MCP_JANUA_ORG_ID,
+      },
+    })
+  })
+
+  it('takes precedence for MCP while tRPC retains the separate existing binding', () => {
+    const env = { ...MACHINE, ...dedicated, PHYND_CRM_MCP_ENABLED: 'true' }
+    expect(machineAuthConfig(env)?.januaOrgId).toBe(MACHINE.PHYND_CRM_MACHINE_JANUA_ORG_ID)
+    expect(mcpSwitch(env)).toMatchObject({
+      state: 'on',
+      config: { januaOrgId: dedicated.PHYND_CRM_MCP_JANUA_ORG_ID },
+    })
+  })
+
+  it.each([
+    { PHYND_CRM_MCP_TENANT_ID: undefined },
+    { PHYND_CRM_MCP_JANUA_ORG_ID: undefined },
+    { PHYND_CRM_MCP_TENANT_ID: '' },
+    { PHYND_CRM_MCP_JANUA_ORG_ID: 'not-an-organization-uuid' },
+    { PHYND_CRM_MCP_TENANT_ID: 'demo-madfam' },
+    { DATABASE_URL: undefined },
+  ])('fails closed on incomplete or invalid dedicated bindings', (override) => {
+    const env = { ...MACHINE, ...dedicated, ...override, PHYND_CRM_MCP_ENABLED: 'true' }
+    expect(machineAuthConfig(env)).not.toBeNull()
+    expect(mcpSwitch(env)).toEqual({ state: 'unconfigured' })
+  })
+
+  it('requires the named database for another tenant', () => {
+    const env = { ...dedicated, PHYND_CRM_MCP_TENANT_ID: 'separate', PHYND_CRM_MCP_ENABLED: 'true' }
+    expect(mcpSwitch(env)).toEqual({ state: 'unconfigured' })
+    expect(
+      mcpSwitch({ ...env, DATABASE_URL_SEPARATE: 'postgres://fixture/separate' }),
+    ).toMatchObject({
+      state: 'on',
+      config: { tenantId: 'separate' },
     })
   })
 })

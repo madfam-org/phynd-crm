@@ -1,0 +1,163 @@
+{
+  "schema_version": 1,
+  "product": "phynd-crm",
+  "service": "phynd-crm",
+  "owner": "phynd-crm",
+  "coverage": "partial",
+  "source_revision": "793b8b2e441209251408f865e0fec2512d12ecf6",
+  "observed_at": "2026-12-09T13:15:06+00:00",
+  "capabilities": [
+    {
+      "id": "contacts",
+      "label": "Consultar contactos",
+      "job": "Revisar datos de contacto para dar seguimiento a una relación comercial.",
+      "audience": "product_users",
+      "lifecycle": "implemented",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/%28dashboard%29/contacts/page.tsx",
+      "surfaces": [
+        {
+          "kind": "browser",
+          "entry": "https://phynd.app/contacts",
+          "action": "read",
+          "access": "authorized_workspace",
+          "observed": "source_reviewed",
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/%28dashboard%29/contacts/page.tsx"
+        }
+      ],
+      "offers": []
+    },
+    {
+      "id": "leads",
+      "label": "Revisar prospectos",
+      "job": "Identificar prospectos y consultar su seguimiento.",
+      "audience": "product_users",
+      "lifecycle": "implemented",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/%28dashboard%29/leads/page.tsx",
+      "surfaces": [
+        {
+          "kind": "browser",
+          "entry": "https://phynd.app/leads",
+          "action": "read",
+          "access": "authorized_workspace",
+          "observed": "source_reviewed",
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/%28dashboard%29/leads/page.tsx"
+        }
+      ],
+      "offers": []
+    },
+    {
+      "id": "pipeline",
+      "label": "Consultar oportunidades por etapa",
+      "job": "Ver la distribución de oportunidades en el embudo comercial.",
+      "audience": "product_users",
+      "lifecycle": "implemented",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/%28dashboard%29/pipeline/page.tsx",
+      "surfaces": [
+        {
+          "kind": "browser",
+          "entry": "https://phynd.app/pipeline",
+          "action": "read",
+          "access": "authorized_workspace",
+          "observed": "source_reviewed",
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/%28dashboard%29/pipeline/page.tsx"
+        }
+      ],
+      "offers": []
+    },
+    {
+      "id": "campaigns",
+      "label": "Revisar campañas",
+      "job": "Examinar campañas de comunicación del espacio comercial.",
+      "audience": "product_users",
+      "lifecycle": "implemented",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/%28dashboard%29/campaigns/page.tsx",
+      "surfaces": [
+        {
+          "kind": "browser",
+          "entry": "https://phynd.app/campaigns",
+          "action": "read",
+          "access": "authorized_workspace",
+          "observed": "source_reviewed",
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/%28dashboard%29/campaigns/page.tsx"
+        }
+      ],
+      "offers": []
+    },
+    {
+      "id": "activities",
+      "label": "Revisar actividades",
+      "job": "Consultar el registro de actividad comercial.",
+      "audience": "product_users",
+      "lifecycle": "implemented",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/%28dashboard%29/activities/page.tsx",
+      "surfaces": [
+        {
+          "kind": "browser",
+          "entry": "https://phynd.app/activities",
+          "action": "read",
+          "access": "authorized_workspace",
+          "observed": "source_reviewed",
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/%28dashboard%29/activities/page.tsx"
+        }
+      ],
+      "offers": []
+    },
+    {
+      "id": "quotes",
+      "label": "Consultar cotizaciones",
+      "job": "Localizar cotizaciones y revisar su detalle.",
+      "audience": "product_users",
+      "lifecycle": "implemented",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/%28dashboard%29/quotes/page.tsx",
+      "surfaces": [
+        {
+          "kind": "browser",
+          "entry": "https://phynd.app/quotes",
+          "action": "read",
+          "access": "authorized_workspace",
+          "observed": "source_reviewed",
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/%28dashboard%29/quotes/page.tsx"
+        }
+      ],
+      "offers": []
+    },
+    {
+      "id": "consent-check",
+      "label": "Comprobar consentimiento",
+      "job": "Consultar la base de consentimiento antes de una comunicación.",
+      "audience": "product_users",
+      "lifecycle": "implemented",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/api/v1/consent/check/route.ts",
+      "surfaces": [
+        {
+          "kind": "api",
+          "entry": "POST /api/v1/consent/check",
+          "action": "read",
+          "access": "authorized_service",
+          "observed": "source_reviewed",
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/api/v1/consent/check/route.ts"
+        }
+      ],
+      "offers": []
+    },
+    {
+      "id": "suppression-check",
+      "label": "Comprobar exclusiones de contacto",
+      "job": "Consultar la supresión registrada para el identificador antes de enviar un mensaje.",
+      "audience": "product_users",
+      "lifecycle": "implemented",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/api/v1/consent/suppression/check/route.ts",
+      "surfaces": [
+        {
+          "kind": "api",
+          "entry": "POST /api/v1/consent/suppression/check",
+          "action": "read",
+          "access": "authorized_service",
+          "observed": "source_reviewed",
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/api/v1/consent/suppression/check/route.ts"
+        }
+      ],
+      "offers": []
+    }
+  ]
+}

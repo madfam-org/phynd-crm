@@ -549,3 +549,7 @@ Public repo sanitization and campaign-readiness requirements are tracked in `doc
 | Avala lifecycle events → `POST /api/webhooks/avala` | Avala's `docs/architecture/PHYNDCRM_AVALA_INTEGRATION.md` (shared event envelope) | [§ Avala webhook receiver](#avala-webhook-receiver) |
 | Kalya bookings, site leads and Cotiza quote requests → `POST /api/webhooks/lead-intake` | this repo | [§ Lead-intake webhook](#lead-intake-webhook) |
 | dev → staging → prod promotion | [internal-devops RFC 0001](https://github.com/madfam-org/internal-devops/blob/main/rfcs/0001-dev-staging-prod-pipeline.md) | [`AGENTS.md`](AGENTS.md) § Deployment Pipeline |
+
+## Capability inventory
+
+[Capability inventory](docs/capability-inventory.json) lists source-reviewed user tasks, entry points and supporting implementation. Coverage is partial.

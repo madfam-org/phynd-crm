@@ -4,8 +4,8 @@
   "service": "phynd-crm",
   "owner": "phynd-crm",
   "coverage": "partial",
-  "source_revision": "793b8b2e441209251408f865e0fec2512d12ecf6",
-  "observed_at": "2026-12-09T13:15:06+00:00",
+  "source_revision": "064b445ec3ff9aa4b293cb53e011851d3e1f2aec",
+  "observed_at": "2026-12-09T18:16:40+00:00",
   "capabilities": [
     {
       "id": "contacts",
@@ -13,7 +13,7 @@
       "job": "Revisar datos de contacto para dar seguimiento a una relación comercial.",
       "audience": "product_users",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/%28dashboard%29/contacts/page.tsx",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/contacts/page.tsx",
       "surfaces": [
         {
           "kind": "browser",
@@ -21,7 +21,7 @@
           "action": "read",
           "access": "authorized_workspace",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/%28dashboard%29/contacts/page.tsx"
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/contacts/page.tsx"
         }
       ],
       "offers": []
@@ -32,7 +32,7 @@
       "job": "Identificar prospectos y consultar su seguimiento.",
       "audience": "product_users",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/%28dashboard%29/leads/page.tsx",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/leads/page.tsx",
       "surfaces": [
         {
           "kind": "browser",
@@ -40,7 +40,7 @@
           "action": "read",
           "access": "authorized_workspace",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/%28dashboard%29/leads/page.tsx"
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/leads/page.tsx"
         }
       ],
       "offers": []
@@ -51,7 +51,7 @@
       "job": "Ver la distribución de oportunidades en el embudo comercial.",
       "audience": "product_users",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/%28dashboard%29/pipeline/page.tsx",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/pipeline/page.tsx",
       "surfaces": [
         {
           "kind": "browser",
@@ -59,7 +59,7 @@
           "action": "read",
           "access": "authorized_workspace",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/%28dashboard%29/pipeline/page.tsx"
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/pipeline/page.tsx"
         }
       ],
       "offers": []
@@ -70,7 +70,7 @@
       "job": "Examinar campañas de comunicación del espacio comercial.",
       "audience": "product_users",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/%28dashboard%29/campaigns/page.tsx",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/campaigns/page.tsx",
       "surfaces": [
         {
           "kind": "browser",
@@ -78,7 +78,7 @@
           "action": "read",
           "access": "authorized_workspace",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/%28dashboard%29/campaigns/page.tsx"
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/campaigns/page.tsx"
         }
       ],
       "offers": []
@@ -89,7 +89,7 @@
       "job": "Consultar el registro de actividad comercial.",
       "audience": "product_users",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/%28dashboard%29/activities/page.tsx",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/activities/page.tsx",
       "surfaces": [
         {
           "kind": "browser",
@@ -97,7 +97,7 @@
           "action": "read",
           "access": "authorized_workspace",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/%28dashboard%29/activities/page.tsx"
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/activities/page.tsx"
         }
       ],
       "offers": []
@@ -108,7 +108,7 @@
       "job": "Localizar cotizaciones y revisar su detalle.",
       "audience": "product_users",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/%28dashboard%29/quotes/page.tsx",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/quotes/page.tsx",
       "surfaces": [
         {
           "kind": "browser",
@@ -116,7 +116,7 @@
           "action": "read",
           "access": "authorized_workspace",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/%28dashboard%29/quotes/page.tsx"
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/quotes/page.tsx"
         }
       ],
       "offers": []
@@ -127,7 +127,7 @@
       "job": "Consultar la base de consentimiento antes de una comunicación.",
       "audience": "product_users",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/api/v1/consent/check/route.ts",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/api/v1/consent/check/route.ts",
       "surfaces": [
         {
           "kind": "api",
@@ -135,7 +135,7 @@
           "action": "read",
           "access": "authorized_service",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/api/v1/consent/check/route.ts"
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/api/v1/consent/check/route.ts"
         }
       ],
       "offers": []
@@ -146,7 +146,7 @@
       "job": "Consultar la supresión registrada para el identificador antes de enviar un mensaje.",
       "audience": "product_users",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/api/v1/consent/suppression/check/route.ts",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/api/v1/consent/suppression/check/route.ts",
       "surfaces": [
         {
           "kind": "api",
@@ -154,7 +154,83 @@
           "action": "read",
           "access": "authorized_service",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/793b8b2e441209251408f865e0fec2512d12ecf6/apps/web/src/app/api/v1/consent/suppression/check/route.ts"
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/api/v1/consent/suppression/check/route.ts"
+        }
+      ],
+      "offers": []
+    },
+    {
+      "id": "self-host-core",
+      "label": "Desplegar el núcleo con Docker Compose",
+      "job": "Instalar los servicios del CRM en infraestructura propia mediante la composición de producción.",
+      "audience": "deployment_operator",
+      "lifecycle": "implemented",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/docker/docker-compose.prod.yml",
+      "surfaces": [
+        {
+          "kind": "cli",
+          "entry": "docker compose -f docker/docker-compose.prod.yml up",
+          "access": "deployment_operator",
+          "action": "write",
+          "observed": "source_reviewed",
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/docker/docker-compose.prod.yml"
+        }
+      ],
+      "offers": []
+    },
+    {
+      "id": "federated-client",
+      "label": "Consultar el perfil federado",
+      "job": "Abrir las pestañas del cliente para leer información de los proveedores conectados.",
+      "audience": "authorized_workspace",
+      "lifecycle": "implemented",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/clients/%5Bid%5D/federation-tabs.tsx",
+      "surfaces": [
+        {
+          "kind": "browser",
+          "entry": "https://phynd.app/clients/{id}",
+          "access": "authorized_workspace",
+          "action": "read",
+          "observed": "source_reviewed",
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/clients/%5Bid%5D/federation-tabs.tsx"
+        }
+      ],
+      "offers": []
+    },
+    {
+      "id": "client-portal",
+      "label": "Abrir el portal de una colaboración",
+      "job": "Consultar la información compartida con el cliente mediante el acceso al portal.",
+      "audience": "portal_grant",
+      "lifecycle": "implemented",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/portal/%5BengagementId%5D/page.tsx",
+      "surfaces": [
+        {
+          "kind": "browser",
+          "entry": "https://phynd.app/portal/{engagementId}",
+          "access": "portal_grant",
+          "action": "read",
+          "observed": "source_reviewed",
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/portal/%5BengagementId%5D/page.tsx"
+        }
+      ],
+      "offers": []
+    },
+    {
+      "id": "artifact-signoff",
+      "label": "Aceptar un entregable",
+      "job": "Registrar la aceptación de un entregable desde el portal del cliente.",
+      "audience": "portal_grant",
+      "lifecycle": "implemented",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/portal/%5BengagementId%5D/signoff/route.ts",
+      "surfaces": [
+        {
+          "kind": "api",
+          "entry": "POST /portal/{engagementId}/signoff",
+          "access": "portal_grant",
+          "action": "write",
+          "observed": "source_reviewed",
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/portal/%5BengagementId%5D/signoff/route.ts"
         }
       ],
       "offers": []

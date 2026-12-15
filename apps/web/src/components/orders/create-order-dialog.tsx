@@ -1,5 +1,6 @@
 'use client'
 
+import { NO_LINK, optionalLink } from '@/components/sales/optional-link'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -98,7 +99,7 @@ export function CreateOrderDialog() {
       <DialogTrigger asChild>
         <Button>Create Order</Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-1rem)] overflow-y-auto [&>button]:p-2 [&>button]:right-2 [&>button]:top-2">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>Create Order</DialogTitle>
@@ -145,13 +146,16 @@ export function CreateOrderDialog() {
               />
             </div>
             <div className="grid gap-2">
-              <Label>Opportunity</Label>
-              <Select value={opportunityId} onValueChange={setOpportunityId}>
-                <SelectTrigger>
+              <Label htmlFor="order-opportunity">Opportunity</Label>
+              <Select
+                value={opportunityId}
+                onValueChange={(value) => setOpportunityId(optionalLink(value))}
+              >
+                <SelectTrigger id="order-opportunity">
                   <SelectValue placeholder="Select opportunity" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">None</SelectItem>
+                  <SelectItem value={NO_LINK}>None</SelectItem>
                   {opportunities.map((o: OpportunityOption) => (
                     <SelectItem key={o.id} value={o.id}>
                       {o.name}
@@ -161,13 +165,13 @@ export function CreateOrderDialog() {
               </Select>
             </div>
             <div className="grid gap-2">
-              <Label>Quote</Label>
-              <Select value={quoteId} onValueChange={setQuoteId}>
-                <SelectTrigger>
+              <Label htmlFor="order-quote">Quote</Label>
+              <Select value={quoteId} onValueChange={(value) => setQuoteId(optionalLink(value))}>
+                <SelectTrigger id="order-quote">
                   <SelectValue placeholder="Select quote" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">None</SelectItem>
+                  <SelectItem value={NO_LINK}>None</SelectItem>
                   {quotes.map((q: QuoteOption) => (
                     <SelectItem key={q.id} value={q.id}>
                       {q.quoteNumber}
@@ -177,13 +181,16 @@ export function CreateOrderDialog() {
               </Select>
             </div>
             <div className="grid gap-2">
-              <Label>Contact</Label>
-              <Select value={contactId} onValueChange={setContactId}>
-                <SelectTrigger>
+              <Label htmlFor="order-contact">Contact</Label>
+              <Select
+                value={contactId}
+                onValueChange={(value) => setContactId(optionalLink(value))}
+              >
+                <SelectTrigger id="order-contact">
                   <SelectValue placeholder="Select contact" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">None</SelectItem>
+                  <SelectItem value={NO_LINK}>None</SelectItem>
                   {contacts.map((c: ContactOption) => (
                     <SelectItem key={c.id} value={c.id}>
                       {c.name}

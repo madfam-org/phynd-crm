@@ -49,7 +49,6 @@ export function EditOpportunityDialog({
   const [value, setValue] = useState(opportunity.value ?? '')
   const [probability, setProbability] = useState(String(opportunity.probability ?? ''))
   const [status, setStatus] = useState(opportunity.status)
-  const [ownerId, setOwnerId] = useState(opportunity.ownerId ?? '')
 
   const usersRouter = trpc.users as NonNullable<typeof trpc.users>
   const opportunitiesRouter = trpc.opportunities as NonNullable<typeof trpc.opportunities>
@@ -59,6 +58,8 @@ export function EditOpportunityDialog({
   >
   const { data: usersData } = listUsers.useQuery(undefined, { retry: false })
   const users = (usersData as UsersListOutput | undefined)?.items ?? []
+
+  const owner = users.find((user: UserOption) => user.id === opportunity.ownerId)
 
   const utils = trpc.useUtils()
   const opportunitiesUtils = utils.opportunities as NonNullable<typeof utils.opportunities>
@@ -86,7 +87,7 @@ export function EditOpportunityDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-1rem)] overflow-y-auto [&>button]:p-2 [&>button]:right-2 [&>button]:top-2">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>Edit Opportunity</DialogTitle>
@@ -126,9 +127,9 @@ export function EditOpportunityDialog({
               </div>
             </div>
             <div className="grid gap-2">
-              <Label>Status</Label>
+              <Label htmlFor="edit-opp-status">Status</Label>
               <Select value={status} onValueChange={setStatus}>
-                <SelectTrigger>
+                <SelectTrigger id="edit-opp-status">
                   <SelectValue placeholder="Select status" />
                 </SelectTrigger>
                 <SelectContent>
@@ -139,20 +140,14 @@ export function EditOpportunityDialog({
               </Select>
             </div>
             <div className="grid gap-2">
-              <Label>Owner</Label>
-              <Select value={ownerId} onValueChange={setOwnerId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select owner" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="">Unassigned</SelectItem>
-                  {users.map((u: UserOption) => (
-                    <SelectItem key={u.id} value={u.id}>
-                      {u.name ?? u.email}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Label htmlFor="edit-opp-owner">Current owner</Label>
+              <Input
+                id="edit-opp-owner"
+                readOnly
+                value={
+                  owner?.name ?? owner?.email ?? (opportunity.ownerId ? 'Assigned' : 'Unassigned')
+                }
+              />
             </div>
           </div>
           <DialogFooter>

@@ -1,5 +1,6 @@
 'use client'
 
+import { NO_LINK, optionalLink } from '@/components/sales/optional-link'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -134,7 +135,7 @@ export function CreateEngagementDialog({
       }}
     >
       <DialogTrigger asChild>{trigger ?? <Button>Create Engagement</Button>}</DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-1rem)] overflow-y-auto [&>button]:p-2 [&>button]:right-2 [&>button]:top-2">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>Create Engagement</DialogTitle>
@@ -147,7 +148,13 @@ export function CreateEngagementDialog({
             {!lockedContactId && (
               <div className="grid gap-2">
                 <Label htmlFor="engagement-contact">Contact *</Label>
-                <Select value={contactId} onValueChange={setContactId}>
+                <Select
+                  value={contactId}
+                  onValueChange={(value) => {
+                    setContactId(value)
+                    setOpportunityId('')
+                  }}
+                >
                   <SelectTrigger id="engagement-contact">
                     <SelectValue placeholder="Select contact" />
                   </SelectTrigger>
@@ -185,9 +192,13 @@ export function CreateEngagementDialog({
               />
             </div>
             <div className="grid gap-2">
-              <Label>Opportunity</Label>
-              <Select value={opportunityId} onValueChange={setOpportunityId} disabled={!contactId}>
-                <SelectTrigger>
+              <Label htmlFor="engagement-opportunity">Opportunity</Label>
+              <Select
+                value={opportunityId}
+                onValueChange={(value) => setOpportunityId(optionalLink(value))}
+                disabled={!contactId}
+              >
+                <SelectTrigger id="engagement-opportunity">
                   <SelectValue
                     placeholder={
                       contactId ? 'Optional — link opportunity' : 'Select a contact first'
@@ -195,7 +206,7 @@ export function CreateEngagementDialog({
                   />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">None</SelectItem>
+                  <SelectItem value={NO_LINK}>None</SelectItem>
                   {opportunityOptions.map((o: OpportunityOption) => (
                     <SelectItem key={o.id} value={o.id}>
                       {o.name}
@@ -205,12 +216,12 @@ export function CreateEngagementDialog({
               </Select>
             </div>
             <div className="grid gap-2">
-              <Label>Status</Label>
+              <Label htmlFor="engagement-status">Status</Label>
               <Select
                 value={status}
                 onValueChange={(v) => setStatus(v as (typeof ENGAGEMENT_STATUSES)[number])}
               >
-                <SelectTrigger>
+                <SelectTrigger id="engagement-status">
                   <SelectValue placeholder="Select status" />
                 </SelectTrigger>
                 <SelectContent>

@@ -1,5 +1,6 @@
 'use client'
 
+import { NO_LINK, editableLink, optionalLink } from '@/components/sales/optional-link'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -73,13 +74,15 @@ export function EditCampaignDialog({ campaign, open, onOpenChange }: EditCampaig
   const [currency, setCurrency] = useState(campaign.currency ?? '')
   const [startDate, setStartDate] = useState(toDateInputValue(campaign.startDate))
   const [endDate, setEndDate] = useState(toDateInputValue(campaign.endDate))
-  const [offerId, setOfferId] = useState(campaign.offerId ?? '')
+  const [offerId, setOfferId] = useState<string>()
 
   const offersRouter = trpc.offers as NonNullable<typeof trpc.offers>
   const listOffers = offersRouter.list as NonNullable<typeof offersRouter.list>
   const { data: offersData } = listOffers.useQuery(undefined, { retry: false })
   const offerOptions =
     (offersData as { items?: { id: string; name: string }[] } | undefined)?.items ?? []
+
+  const link = editableLink(campaign.offerId, offerId, offerOptions)
 
   const utils = trpc.useUtils()
   const campaignsRouter = trpc.campaigns as NonNullable<typeof trpc.campaigns>
@@ -118,7 +121,7 @@ export function EditCampaignDialog({ campaign, open, onOpenChange }: EditCampaig
       currency: currency || undefined,
       startDate: startDate ? new Date(startDate) : undefined,
       endDate: endDate ? new Date(endDate) : undefined,
-      offerId: offerId || undefined,
+      offerId: link.update,
     })
   }
 
@@ -151,9 +154,9 @@ export function EditCampaignDialog({ campaign, open, onOpenChange }: EditCampaig
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
-                <Label>Channel</Label>
+                <Label htmlFor="edit-campaign-channel">Channel</Label>
                 <Select value={channel} onValueChange={setChannel}>
-                  <SelectTrigger>
+                  <SelectTrigger id="edit-campaign-channel">
                     <SelectValue placeholder="Select channel" />
                   </SelectTrigger>
                   <SelectContent>
@@ -166,9 +169,9 @@ export function EditCampaignDialog({ campaign, open, onOpenChange }: EditCampaig
                 </Select>
               </div>
               <div className="grid gap-2">
-                <Label>Status</Label>
+                <Label htmlFor="edit-campaign-status">Status</Label>
                 <Select value={status} onValueChange={setStatus}>
-                  <SelectTrigger>
+                  <SelectTrigger id="edit-campaign-status">
                     <SelectValue placeholder="Select status" />
                   </SelectTrigger>
                   <SelectContent>
@@ -263,13 +266,19 @@ export function EditCampaignDialog({ campaign, open, onOpenChange }: EditCampaig
               </div>
             </div>
             <div className="grid gap-2">
-              <Label>Linked Offer</Label>
-              <Select value={offerId} onValueChange={setOfferId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select offer (optional)" />
+              <Label htmlFor="edit-campaign-linked-offer">Linked Offer</Label>
+              <Select value={link.value} onValueChange={(value) => setOfferId(optionalLink(value))}>
+                <SelectTrigger id="edit-campaign-linked-offer">
+                  <SelectValue
+                    placeholder={
+                      campaign.offerId ? 'Keep current offer' : 'Select offer (optional)'
+                    }
+                  />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">None</SelectItem>
+                  <SelectItem value={NO_LINK}>
+                    {campaign.offerId ? 'Keep current offer' : 'None'}
+                  </SelectItem>
                   {offerOptions.map((o) => (
                     <SelectItem key={o.id} value={o.id}>
                       {o.name}

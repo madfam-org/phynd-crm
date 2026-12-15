@@ -1,5 +1,6 @@
 'use client'
 
+import { NO_LINK, editableLink, optionalLink } from '@/components/sales/optional-link'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -35,7 +36,7 @@ export function EngagementInfoForm({ engagement }: EngagementInfoFormProps) {
   const [projectName, setProjectName] = useState(engagement.projectName)
   const [description, setDescription] = useState(engagement.description ?? '')
   const [status, setStatus] = useState(engagement.status)
-  const [ownerId, setOwnerId] = useState(engagement.ownerId ?? '')
+  const [ownerId, setOwnerId] = useState<string>()
 
   const usersRouter = trpc.users as NonNullable<typeof trpc.users>
   const engagementsRouter = trpc.engagements as NonNullable<typeof trpc.engagements>
@@ -44,12 +45,15 @@ export function EngagementInfoForm({ engagement }: EngagementInfoFormProps) {
   const { data: usersData } = listUsers.useQuery(undefined, { retry: false })
   const users = (usersData as UsersListOutput | undefined)?.items ?? []
 
+  const link = editableLink(engagement.ownerId, ownerId, users)
+
   const utils = trpc.useUtils()
   const engagementsUtils = utils.engagements as NonNullable<typeof utils.engagements>
   const listEngagementsUtils = engagementsUtils.list as NonNullable<typeof engagementsUtils.list>
   const getByIdUtils = engagementsUtils.getById as NonNullable<typeof engagementsUtils.getById>
   const updateMutation = updateEngagement.useMutation({
     onSuccess: () => {
+      setOwnerId(undefined)
       listEngagementsUtils.invalidate()
       getByIdUtils.invalidate({ id: engagement.id })
       toast.success('Engagement updated')
@@ -65,7 +69,7 @@ export function EngagementInfoForm({ engagement }: EngagementInfoFormProps) {
       projectName: projectName.trim(),
       description: description.trim() || undefined,
       status,
-      ownerId: ownerId || undefined,
+      ownerId: link.update,
     })
   }
 
@@ -93,9 +97,9 @@ export function EngagementInfoForm({ engagement }: EngagementInfoFormProps) {
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="grid gap-2">
-          <Label>Status</Label>
+          <Label htmlFor="info-status">Status</Label>
           <Select value={status} onValueChange={setStatus}>
-            <SelectTrigger>
+            <SelectTrigger id="info-status">
               <SelectValue placeholder="Select status" />
             </SelectTrigger>
             <SelectContent>
@@ -108,13 +112,17 @@ export function EngagementInfoForm({ engagement }: EngagementInfoFormProps) {
           </Select>
         </div>
         <div className="grid gap-2">
-          <Label>Owner</Label>
-          <Select value={ownerId} onValueChange={setOwnerId}>
-            <SelectTrigger>
-              <SelectValue placeholder="Select owner" />
+          <Label htmlFor="info-owner">Owner</Label>
+          <Select value={link.value} onValueChange={(value) => setOwnerId(optionalLink(value))}>
+            <SelectTrigger id="info-owner">
+              <SelectValue
+                placeholder={engagement.ownerId ? 'Keep current owner' : 'Select owner'}
+              />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="">Unassigned</SelectItem>
+              <SelectItem value={NO_LINK}>
+                {engagement.ownerId ? 'Keep current owner' : 'Unassigned'}
+              </SelectItem>
               {users.map((u: UserOption) => (
                 <SelectItem key={u.id} value={u.id}>
                   {u.name ?? u.email}

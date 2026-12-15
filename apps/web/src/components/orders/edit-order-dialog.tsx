@@ -1,5 +1,6 @@
 'use client'
 
+import { NO_LINK, editableLink, optionalLink } from '@/components/sales/optional-link'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -57,7 +58,7 @@ export function EditOrderDialog({ order, open, onOpenChange }: EditOrderDialogPr
   const [actualCompletion, setActualCompletion] = useState(
     order.actualCompletion ? new Date(order.actualCompletion).toISOString().split('T')[0] : '',
   )
-  const [ownerId, setOwnerId] = useState(order.ownerId ?? '')
+  const [ownerId, setOwnerId] = useState<string>()
 
   const usersRouter = trpc.users as NonNullable<typeof trpc.users>
   const ordersRouter = trpc.orders as NonNullable<typeof trpc.orders>
@@ -65,6 +66,8 @@ export function EditOrderDialog({ order, open, onOpenChange }: EditOrderDialogPr
   const updateOrder = ordersRouter.update as NonNullable<typeof ordersRouter.update>
   const { data: usersData } = listUsers.useQuery(undefined, { retry: false })
   const users = (usersData as UsersListOutput | undefined)?.items ?? []
+
+  const link = editableLink(order.ownerId, ownerId, users)
 
   const utils = trpc.useUtils()
   const ordersUtils = utils.orders as NonNullable<typeof utils.orders>
@@ -89,13 +92,13 @@ export function EditOrderDialog({ order, open, onOpenChange }: EditOrderDialogPr
       status: status as (typeof ORDER_STATUSES)[number],
       estimatedCompletion: estimatedCompletion ? new Date(estimatedCompletion) : undefined,
       actualCompletion: actualCompletion ? new Date(actualCompletion) : undefined,
-      ownerId: ownerId || undefined,
+      ownerId: link.update,
     })
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-1rem)] overflow-y-auto [&>button]:p-2 [&>button]:right-2 [&>button]:top-2">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>Edit Order</DialogTitle>
@@ -133,9 +136,9 @@ export function EditOrderDialog({ order, open, onOpenChange }: EditOrderDialogPr
               </div>
             </div>
             <div className="grid gap-2">
-              <Label>Status</Label>
+              <Label htmlFor="edit-order-status">Status</Label>
               <Select value={status} onValueChange={setStatus}>
-                <SelectTrigger>
+                <SelectTrigger id="edit-order-status">
                   <SelectValue placeholder="Select status" />
                 </SelectTrigger>
                 <SelectContent>
@@ -168,13 +171,17 @@ export function EditOrderDialog({ order, open, onOpenChange }: EditOrderDialogPr
               </div>
             </div>
             <div className="grid gap-2">
-              <Label>Owner</Label>
-              <Select value={ownerId} onValueChange={setOwnerId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select owner" />
+              <Label htmlFor="edit-order-owner">Owner</Label>
+              <Select value={link.value} onValueChange={(value) => setOwnerId(optionalLink(value))}>
+                <SelectTrigger id="edit-order-owner">
+                  <SelectValue
+                    placeholder={order.ownerId ? 'Keep current owner' : 'Select owner'}
+                  />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">Unassigned</SelectItem>
+                  <SelectItem value={NO_LINK}>
+                    {order.ownerId ? 'Keep current owner' : 'Unassigned'}
+                  </SelectItem>
                   {users.map((u: UserOption) => (
                     <SelectItem key={u.id} value={u.id}>
                       {u.name ?? u.email}

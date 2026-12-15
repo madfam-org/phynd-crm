@@ -1,5 +1,6 @@
 'use client'
 
+import { NO_LINK, editableLink, optionalLink } from '@/components/sales/optional-link'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -36,7 +37,7 @@ interface EditLeadDialogProps {
 export function EditLeadDialog({ lead, open, onOpenChange }: EditLeadDialogProps) {
   const [status, setStatus] = useState(lead.status)
   const [score, setScore] = useState(String(lead.score ?? ''))
-  const [ownerId, setOwnerId] = useState(lead.ownerId ?? '')
+  const [ownerId, setOwnerId] = useState<string>()
 
   const usersRouter = trpc.users as NonNullable<typeof trpc.users>
   const leadsRouter = trpc.leads as NonNullable<typeof trpc.leads>
@@ -44,6 +45,8 @@ export function EditLeadDialog({ lead, open, onOpenChange }: EditLeadDialogProps
   const updateLead = leadsRouter.update as NonNullable<typeof leadsRouter.update>
   const { data: usersData } = listUsers.useQuery(undefined, { retry: false })
   const users = (usersData as UsersListOutput | undefined)?.items ?? []
+
+  const link = editableLink(lead.ownerId, ownerId, users)
 
   const utils = trpc.useUtils()
   const leadsUtils = utils.leads as NonNullable<typeof utils.leads>
@@ -62,13 +65,13 @@ export function EditLeadDialog({ lead, open, onOpenChange }: EditLeadDialogProps
       id: lead.id,
       status: status as 'new' | 'contacted' | 'qualified' | 'unqualified' | 'converted',
       score: score ? Number(score) : undefined,
-      ownerId: ownerId || undefined,
+      ownerId: link.update,
     })
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-1rem)] overflow-y-auto [&>button]:p-2 [&>button]:right-2 [&>button]:top-2">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>Edit Lead</DialogTitle>
@@ -76,9 +79,9 @@ export function EditLeadDialog({ lead, open, onOpenChange }: EditLeadDialogProps
           </DialogHeader>
           <div className="grid gap-4 py-4">
             <div className="grid gap-2">
-              <Label>Status</Label>
+              <Label htmlFor="edit-lead-status">Status</Label>
               <Select value={status} onValueChange={setStatus}>
-                <SelectTrigger>
+                <SelectTrigger id="edit-lead-status">
                   <SelectValue placeholder="Select status" />
                 </SelectTrigger>
                 <SelectContent>
@@ -102,13 +105,15 @@ export function EditLeadDialog({ lead, open, onOpenChange }: EditLeadDialogProps
               />
             </div>
             <div className="grid gap-2">
-              <Label>Owner</Label>
-              <Select value={ownerId} onValueChange={setOwnerId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select owner" />
+              <Label htmlFor="edit-lead-owner">Owner</Label>
+              <Select value={link.value} onValueChange={(value) => setOwnerId(optionalLink(value))}>
+                <SelectTrigger id="edit-lead-owner">
+                  <SelectValue placeholder={lead.ownerId ? 'Keep current owner' : 'Select owner'} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">Unassigned</SelectItem>
+                  <SelectItem value={NO_LINK}>
+                    {lead.ownerId ? 'Keep current owner' : 'Unassigned'}
+                  </SelectItem>
                   {users.map((u: UserOption) => (
                     <SelectItem key={u.id} value={u.id}>
                       {u.name ?? u.email}

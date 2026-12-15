@@ -23,6 +23,7 @@ import type { AppRouter } from '@phynd/api'
 import type { inferRouterOutputs } from '@trpc/server'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { NO_LINK, optionalQuoteLink } from './optional-quote-link'
 
 type UsersListOutput = inferRouterOutputs<AppRouter>['users']['list']
 type UserOption = UsersListOutput['items'][number]
@@ -60,6 +61,9 @@ export function EditQuoteDialog({ quote, open, onOpenChange }: EditQuoteDialogPr
   const { data: usersData } = listUsers.useQuery(undefined, { retry: false })
   const users = (usersData as UsersListOutput | undefined)?.items ?? []
 
+  // A paginated list can omit the current owner. Never submit an invisible selection.
+  const selectedOwner = users.some((user: UserOption) => user.id === ownerId) ? ownerId : ''
+
   const utils = trpc.useUtils()
   const quotesUtils = utils.quotes as NonNullable<typeof utils.quotes>
   const listQuotesUtils = quotesUtils.list as NonNullable<typeof quotesUtils.list>
@@ -82,13 +86,13 @@ export function EditQuoteDialog({ quote, open, onOpenChange }: EditQuoteDialogPr
       currency: currency || undefined,
       status: status as (typeof QUOTE_STATUSES)[number],
       validUntil: validUntil ? new Date(validUntil) : undefined,
-      ownerId: ownerId || undefined,
+      ownerId: selectedOwner === quote.ownerId ? undefined : selectedOwner || undefined,
     })
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-1rem)] overflow-y-auto [&>button]:p-2 [&>button]:right-2 [&>button]:top-2">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>Edit Quote</DialogTitle>
@@ -126,9 +130,9 @@ export function EditQuoteDialog({ quote, open, onOpenChange }: EditQuoteDialogPr
               </div>
             </div>
             <div className="grid gap-2">
-              <Label>Status</Label>
+              <Label htmlFor="edit-quote-status">Status</Label>
               <Select value={status} onValueChange={setStatus}>
-                <SelectTrigger>
+                <SelectTrigger id="edit-quote-status">
                   <SelectValue placeholder="Select status" />
                 </SelectTrigger>
                 <SelectContent>
@@ -150,13 +154,20 @@ export function EditQuoteDialog({ quote, open, onOpenChange }: EditQuoteDialogPr
               />
             </div>
             <div className="grid gap-2">
-              <Label>Owner</Label>
-              <Select value={ownerId} onValueChange={setOwnerId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select owner" />
+              <Label htmlFor="edit-quote-owner">Owner</Label>
+              <Select
+                value={selectedOwner}
+                onValueChange={(value) => setOwnerId(optionalQuoteLink(value))}
+              >
+                <SelectTrigger id="edit-quote-owner">
+                  <SelectValue
+                    placeholder={quote.ownerId ? 'Keep current owner' : 'Select owner'}
+                  />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">Unassigned</SelectItem>
+                  <SelectItem value={NO_LINK}>
+                    {quote.ownerId ? 'Keep current owner' : 'Unassigned'}
+                  </SelectItem>
                   {users.map((u: UserOption) => (
                     <SelectItem key={u.id} value={u.id}>
                       {u.name ?? u.email}

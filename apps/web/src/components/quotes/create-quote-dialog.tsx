@@ -90,7 +90,7 @@ export function CreateQuoteDialog() {
       <DialogTrigger asChild>
         <Button>Create Quote</Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-1rem)] overflow-y-auto [&>button]:p-2 [&>button]:right-2 [&>button]:top-2">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>Create Quote</DialogTitle>
@@ -137,12 +137,12 @@ export function CreateQuoteDialog() {
               />
             </div>
             <div className="grid gap-2">
-              <Label>Opportunity</Label>
+              <Label htmlFor="quote-opportunity">Opportunity</Label>
               <Select
                 value={opportunityId}
                 onValueChange={(value) => setOpportunityId(optionalQuoteLink(value))}
               >
-                <SelectTrigger>
+                <SelectTrigger id="quote-opportunity">
                   <SelectValue placeholder="Select opportunity" />
                 </SelectTrigger>
                 <SelectContent>
@@ -156,12 +156,12 @@ export function CreateQuoteDialog() {
               </Select>
             </div>
             <div className="grid gap-2">
-              <Label>Contact</Label>
+              <Label htmlFor="quote-contact">Contact</Label>
               <Select
                 value={contactId}
                 onValueChange={(value) => setContactId(optionalQuoteLink(value))}
               >
-                <SelectTrigger>
+                <SelectTrigger id="quote-contact">
                   <SelectValue placeholder="Select contact" />
                 </SelectTrigger>
                 <SelectContent>

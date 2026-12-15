@@ -23,6 +23,7 @@ import type { AppRouter } from '@phynd/api'
 import type { inferRouterOutputs } from '@trpc/server'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { NO_LINK, optionalQuoteLink } from './optional-quote-link'
 
 type UsersListOutput = inferRouterOutputs<AppRouter>['users']['list']
 type UserOption = UsersListOutput['items'][number]
@@ -151,12 +152,19 @@ export function EditQuoteDialog({ quote, open, onOpenChange }: EditQuoteDialogPr
             </div>
             <div className="grid gap-2">
               <Label>Owner</Label>
-              <Select value={ownerId} onValueChange={setOwnerId}>
+              <Select
+                value={ownerId}
+                onValueChange={(value) => setOwnerId(optionalQuoteLink(value))}
+              >
                 <SelectTrigger>
-                  <SelectValue placeholder="Select owner" />
+                  <SelectValue
+                    placeholder={quote.ownerId ? 'Keep current owner' : 'Select owner'}
+                  />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">Unassigned</SelectItem>
+                  <SelectItem value={NO_LINK}>
+                    {quote.ownerId ? 'Keep current owner' : 'Unassigned'}
+                  </SelectItem>
                   {users.map((u: UserOption) => (
                     <SelectItem key={u.id} value={u.id}>
                       {u.name ?? u.email}

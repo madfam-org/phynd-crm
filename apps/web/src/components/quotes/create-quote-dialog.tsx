@@ -24,6 +24,7 @@ import type { AppRouter } from '@phynd/api'
 import type { inferRouterOutputs } from '@trpc/server'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { NO_LINK, optionalQuoteLink } from './optional-quote-link'
 
 type RouterOutputs = inferRouterOutputs<AppRouter>
 type OpportunitiesListOutput = RouterOutputs['opportunities']['list']
@@ -137,12 +138,15 @@ export function CreateQuoteDialog() {
             </div>
             <div className="grid gap-2">
               <Label>Opportunity</Label>
-              <Select value={opportunityId} onValueChange={setOpportunityId}>
+              <Select
+                value={opportunityId}
+                onValueChange={(value) => setOpportunityId(optionalQuoteLink(value))}
+              >
                 <SelectTrigger>
                   <SelectValue placeholder="Select opportunity" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">None</SelectItem>
+                  <SelectItem value={NO_LINK}>None</SelectItem>
                   {opportunities.map((o: OpportunityOption) => (
                     <SelectItem key={o.id} value={o.id}>
                       {o.name}
@@ -153,12 +157,15 @@ export function CreateQuoteDialog() {
             </div>
             <div className="grid gap-2">
               <Label>Contact</Label>
-              <Select value={contactId} onValueChange={setContactId}>
+              <Select
+                value={contactId}
+                onValueChange={(value) => setContactId(optionalQuoteLink(value))}
+              >
                 <SelectTrigger>
                   <SelectValue placeholder="Select contact" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">None</SelectItem>
+                  <SelectItem value={NO_LINK}>None</SelectItem>
                   {contacts.map((c: ContactOption) => (
                     <SelectItem key={c.id} value={c.id}>
                       {c.name}

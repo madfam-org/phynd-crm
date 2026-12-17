@@ -39,7 +39,14 @@ Add `--json` for a machine-readable report. Add `--fail-on-pending` to exit `4` 
      pg_dump --schema-only -d app > phynd-crm-schema-before-$(date +%F).sql
    ```
 
-3. The CNPG cluster has **no `Backup` or `ScheduledBackup`** (checked 2026-10-14). A migration that rewrites or drops data needs a data backup first, through the platform DR process. Never store client data in a repo or a laptop folder.
+3. Since 2026-10-31 Enclii backs the CNPG cluster up: a daily base backup at 04:00 UTC plus continuous WAL archiving, with 30-day retention (enclii `docs/runbooks/ADDON_BACKUPS.md`). The cluster had none on 2026-10-14. Before a migration that rewrites or drops data, confirm the newest base backup is less than a day old:
+
+   ```bash
+   kubectl -n project-c72121bb get clusters.postgresql.cnpg.io pg-phynd-crm-postgres2-a9d984cc \
+     -o jsonpath='{.status.lastSuccessfulBackup}{"\n"}'
+   ```
+
+   If it is older, stop and take a backup through the platform DR process first. Never store client data in a repo or a laptop folder.
 
 ## 3. Apply
 

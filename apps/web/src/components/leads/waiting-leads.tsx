@@ -91,7 +91,7 @@ function OpenTask({ task }: { task: WaitingLead['openTask'] }) {
       <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
         {task.dueAt ? `Due ${formatLeadDate(task.dueAt)}` : 'No due date'}
         {task.overdue && (
-          <Badge variant="error" className="text-red-700 dark:text-red-300">
+          <Badge variant="error" className="text-foreground">
             Overdue
           </Badge>
         )}
@@ -102,7 +102,7 @@ function OpenTask({ task }: { task: WaitingLead['openTask'] }) {
 
 function WaitingLeadRow({ lead, now }: { lead: WaitingLead; now: Date }) {
   return (
-    <TableRow className="align-top">
+    <TableRow>
       <TableCell className="whitespace-nowrap">
         <div className="font-semibold tabular-nums">{formatWait(lead.waitingSince, now)}</div>
         <div className="text-muted-foreground">

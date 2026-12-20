@@ -74,6 +74,8 @@ export class WaitingLeadsService {
     const lastActivityAt = this.lastActivityAt()
     const waitingSince = sql`coalesce(${lastActivityAt}, ${leads.createdAt})`
 
+    // A deleted contact's name is not shown, even while its lead is still open.
+    const liveContact = and(eq(contacts.id, leads.contactId), isNull(contacts.deletedAt))
     const base = and(
       isNull(leads.deletedAt),
       notInArray(leads.status, CLOSED_STATUSES),
@@ -94,7 +96,7 @@ export class WaitingLeadsService {
         overdue: sql<number>`(count(*) filter (where ${overdue}))::int`,
       })
       .from(leads)
-      .leftJoin(contacts, eq(contacts.id, leads.contactId))
+      .leftJoin(contacts, liveContact)
       .leftJoinLateral(openTask, sql`true`)
       .where(base)
     const counts = row ?? { total: 0, unassigned: 0, untouched: 0, overdue: 0 }
@@ -121,7 +123,7 @@ export class WaitingLeadsService {
         taskOverdue: sql<boolean>`${overdue}`,
       })
       .from(leads)
-      .leftJoin(contacts, eq(contacts.id, leads.contactId))
+      .leftJoin(contacts, liveContact)
       .leftJoin(users, eq(users.id, leads.ownerId))
       .leftJoinLateral(openTask, sql`true`)
       .where(and(base, byFilter[filter]))

@@ -3,9 +3,12 @@ import { test } from 'node:test'
 
 import {
   AVALA_SERVICE_ACTOR,
+  isTestLead,
   missingAttribution,
+  nextBusinessDayDueAt,
   parseArgs,
   planEvent,
+  planLead,
   runBackfill,
 } from '../backfill-avala-lead-context.mjs'
 
@@ -175,4 +178,161 @@ test('parseArgs: dry-run by default, rejects unknown arguments', () => {
   assert.equal(parseArgs(['--apply']).apply, true)
   assert.throws(() => parseArgs(['--force']))
   assert.throws(() => parseArgs(['--database-env', 'not a name']))
+})
+
+// --owners-and-tasks --------------------------------------------------------
+
+const OPEN_LEAD = {
+  id: 'lead-x',
+  source: 'marketing_contact',
+  owner_id: null,
+  contact_owner_id: null,
+  name: 'Persona Ficticia',
+  email: 'persona@empresa-ficticia.mx',
+  has_activity: false,
+}
+
+/** The tables this pass reads and writes, behind a `postgres`-shaped fake. */
+function ownersSql(leads, { users = ['user-1'], tasks = [] } = {}) {
+  const state = { leads: leads.map((lead) => ({ ...OPEN_LEAD, ...lead })), tasks: [...tasks] }
+  let readOnly = true
+  const tx = async (strings, ...values) => {
+    const text = strings.join('?').replace(/\s+/g, ' ').trim()
+    if (text.startsWith('set local')) return []
+    if (text.startsWith('show transaction_read_only'))
+      return [{ transaction_read_only: readOnly ? 'on' : 'off' }]
+    if (text.startsWith('select id, payload')) return []
+    if (text.startsWith('select id from users'))
+      return users.includes(values[0]) ? [{ id: values[0] }] : []
+    if (text.startsWith('select l.id, l.source'))
+      return state.leads.map((lead) => ({
+        ...lead,
+        has_activity: lead.has_activity || state.tasks.some((task) => task.leadId === lead.id),
+      }))
+    if (readOnly) throw new Error('write in a read-only transaction')
+    if (text.startsWith('update leads')) {
+      const lead = state.leads.find((row) => row.id === values[1] && !row.owner_id)
+      if (!lead) return []
+      lead.owner_id = values[0]
+      return [{ id: lead.id }]
+    }
+    if (text.startsWith('update activities')) {
+      const open = state.tasks.filter((task) => task.leadId === values[1] && !task.ownerId)
+      for (const task of open) task.ownerId = values[0]
+      return open
+    }
+    if (text.startsWith('insert into activities')) {
+      const [, title, description, dueAt, leadId, ownerId] = values
+      state.tasks.push({ title, description, dueAt, leadId, ownerId })
+      return []
+    }
+    throw new Error(`unexpected query: ${text}`)
+  }
+  const sql = {
+    begin: async (modeOrWork, maybeWork) => {
+      readOnly = typeof modeOrWork === 'string'
+      return (maybeWork ?? modeOrWork)(tx)
+    },
+  }
+  return { sql, state }
+}
+
+// Friday 18 December 2026, 12:00 in Mexico City: the next business day is Monday.
+const NOW = new Date('2026-12-18T18:00:00.000Z')
+const RUN = { ownersAndTasks: true, defaultOwner: 'user-1', now: NOW }
+
+test('owners and tasks are written only when asked for', async () => {
+  const { sql, state } = ownersSql([{ id: 'a' }])
+  const report = await runBackfill(sql, { apply: true, defaultOwner: 'user-1', now: NOW })
+  assert.equal(report.owners_and_tasks, undefined)
+  assert.equal(state.leads[0].owner_id, null)
+  assert.equal(state.tasks.length, 0)
+})
+
+test('the dry-run counts owners and tasks and writes nothing', async () => {
+  const { sql, state } = ownersSql([
+    { id: 'a' },
+    { id: 'b', source: 'ec_waitlist' },
+    { id: 'c', owner_id: 'user-2', has_activity: true },
+    { id: 'd', source: 'provisioning_smoke' },
+  ])
+  const { owners_and_tasks: report } = await runBackfill(sql, { ...RUN, apply: false })
+  assert.deepEqual(report, {
+    default_owner_found: true,
+    open_leads: 4,
+    skipped_test: 1,
+    owners_to_set: 2,
+    tasks_to_open: 2,
+    tasks_to_open_waitlist: 1,
+    owners_written: 0,
+    unowned_tasks_assigned: 0,
+    tasks_written: 0,
+  })
+  assert.equal(state.tasks.length, 0)
+})
+
+test('apply assigns the contact owner first, then the default, and opens one task each', async () => {
+  const { sql, state } = ownersSql([{ id: 'a' }, { id: 'b', contact_owner_id: 'user-2' }])
+  const { owners_and_tasks: report } = await runBackfill(sql, { ...RUN, apply: true })
+  assert.equal(report.owners_written, 2)
+  assert.equal(report.tasks_written, 2)
+  assert.deepEqual(
+    state.leads.map((lead) => lead.owner_id),
+    ['user-1', 'user-2'],
+  )
+  assert.equal(state.tasks[0].title, 'Primer contacto: Persona Ficticia')
+  assert.equal(state.tasks[0].dueAt.toISOString(), '2026-12-21T15:00:00.000Z')
+  assert.equal(state.tasks[1].ownerId, 'user-2')
+
+  const again = (await runBackfill(sql, { ...RUN, apply: true })).owners_and_tasks
+  assert.equal(again.owners_written + again.tasks_written, 0)
+})
+
+test('an existing unowned task follows the lead and no second one is opened', async () => {
+  const { sql, state } = ownersSql([{ id: 'a' }], { tasks: [{ leadId: 'a', ownerId: null }] })
+  const { owners_and_tasks: report } = await runBackfill(sql, { ...RUN, apply: true })
+  assert.equal(report.unowned_tasks_assigned, 1)
+  assert.equal(report.tasks_written, 0)
+  assert.deepEqual(state.tasks, [{ leadId: 'a', ownerId: 'user-1' }])
+})
+
+test('apply refuses to write without a default owner that exists', async () => {
+  for (const defaultOwner of [undefined, 'user-gone']) {
+    const { sql, state } = ownersSql([{ id: 'a' }])
+    await assert.rejects(runBackfill(sql, { ...RUN, apply: true, defaultOwner }), /no CRM user/)
+    assert.equal(state.leads[0].owner_id, null)
+    const dry = await runBackfill(sql, { ...RUN, apply: false, defaultOwner })
+    assert.equal(dry.owners_and_tasks.default_owner_found, false)
+  }
+})
+
+test('a waitlist task says it is not a sale; names never reach the report', async () => {
+  assert.match(
+    planLead({ ...OPEN_LEAD, source: 'ec_waitlist' }, 'user-1').task.description,
+    /no es un prospecto de venta/,
+  )
+  const { sql } = ownersSql([{ id: 'a' }])
+  const text = JSON.stringify(await runBackfill(sql, { ...RUN, apply: true }))
+  assert.equal(/Ficticia|ficticia/.test(text), false)
+})
+
+test('test traffic is recognised by source, address or label', () => {
+  for (const lead of [
+    { source: 'synthetic-probe' },
+    { email: 'E2E-1@empresa-ficticia.mx' },
+    { email: 'a@mail.example.com' },
+    { email: 'a@correo.invalid' },
+    { name: '[prueba] Ana' },
+  ])
+    assert.equal(isTestLead(lead), true, JSON.stringify(lead))
+  for (const lead of [{}, { email: 'ana@miexample.com' }, { email: 'e2elena@empresa-ficticia.mx' }])
+    assert.equal(isTestLead(lead), false, JSON.stringify(lead))
+})
+
+test('the due date is 09:00 in Mexico City on the next business day', () => {
+  // 23:30 on a Thursday in Mexico City is already Friday in UTC.
+  assert.equal(
+    nextBusinessDayDueAt(new Date('2026-12-18T05:30:00.000Z')).toISOString(),
+    '2026-12-18T15:00:00.000Z',
+  )
 })

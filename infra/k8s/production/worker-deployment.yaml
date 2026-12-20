@@ -50,6 +50,16 @@ spec:
               value: "production"
             - name: TULANA_COMMERCIAL_GA_PERIOD
               value: "2026-06"
+            # Owner of leads and tasks the system opens on a contact without
+            # owner, as in web-deployment.yaml: read by the creator-census
+            # consumer and by scripts/backfill-avala-lead-context.mjs
+            # --owners-and-tasks, which runs in this pod. Optional.
+            - name: PHYND_CRM_DEFAULT_TASK_OWNER_ID
+              valueFrom:
+                secretKeyRef:
+                  name: phynd-crm-default-task-owner
+                  key: PHYND_CRM_DEFAULT_TASK_OWNER_ID
+                  optional: true
           envFrom:
             - secretRef:
                 name: phynd-crm-secrets

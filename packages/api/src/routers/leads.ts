@@ -1,4 +1,9 @@
-import { LeadsService, requireCrmUserId } from '@phynd/services'
+import {
+  LeadsService,
+  WAITING_LEAD_FILTERS,
+  WaitingLeadsService,
+  requireCrmUserId,
+} from '@phynd/services'
 import {
   LEAD_ATTRIBUTION_MAX_LENGTH,
   LEAD_ATTRIBUTION_URL_MAX_LENGTH,
@@ -64,6 +69,19 @@ export const leadsRouter = router({
       const service = new LeadsService(ctx)
       return service.list(input ?? undefined, { ownerId: requireCrmUserId(ctx.auth) })
     }),
+
+  /** Open leads, longest wait first, with the counts the page shows. */
+  waiting: protectedProcedure
+    .input(
+      z
+        .object({
+          filter: z.enum(WAITING_LEAD_FILTERS).optional(),
+          page: z.number().int().min(1).optional(),
+          includeTest: z.boolean().optional(),
+        })
+        .optional(),
+    )
+    .query(({ ctx, input }) => new WaitingLeadsService(ctx).list(input)),
 
   listByContactId: protectedProcedure
     .input(

@@ -15,6 +15,7 @@ import {
   quotePrice,
   quoteSummary,
   readLeadQuote,
+  sendLeadEmailToStaff,
 } from '../lead-intake'
 
 describe('leadEventSource', () => {
@@ -144,6 +145,42 @@ describe('leadNotificationRecipients', () => {
       }),
     ).toEqual(['a@example.test'])
     expect(leadNotificationRecipients({})).toEqual([])
+  })
+})
+
+describe('leadNotificationRecipients with a malformed or repeated entry', () => {
+  it('leaves out what is not an address and keeps each address once', () => {
+    expect(
+      leadNotificationRecipients({
+        LEADS_NOTIFY_EMAIL: 'a@example.test, sin-arroba, A@example.test, b@example.test',
+      }),
+    ).toEqual(['A@example.test', 'b@example.test'])
+  })
+
+  it('uses the fallback when the list holds no address at all', () => {
+    expect(
+      leadNotificationRecipients({
+        LEADS_NOTIFY_EMAIL: 'pendiente',
+        NAUTA_LEADS_NOTIFY_EMAIL: 'n@example.test',
+      }),
+    ).toEqual(['n@example.test'])
+  })
+})
+
+describe('sendLeadEmailToStaff', () => {
+  it('still reaches the others when the provider refuses one recipient', async () => {
+    mockSend.mockClear()
+    mockSend.mockRejectedValueOnce(new Error('refused')).mockResolvedValueOnce({ id: 'msg-2' })
+    await sendLeadEmailToStaff(
+      ['a@example.test', 'b@example.test'],
+      { subject: 'Nuevo lead', html: '<p>x</p>' },
+      { leadId: 'lead-1' },
+    )
+    expect(mockSend.mock.calls.map(([email]) => email.to)).toEqual([
+      'a@example.test',
+      'b@example.test',
+    ])
+    mockSend.mockClear()
   })
 })
 

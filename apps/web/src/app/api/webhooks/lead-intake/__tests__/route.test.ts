@@ -1064,7 +1064,10 @@ describe('POST /api/webhooks/lead-intake — notification', () => {
     process.env.NAUTA_LEADS_NOTIFY_EMAIL = 'uno@example.test, dos@example.test'
     const res = await post(makeSiteEvent())
     expect(res.status).toBe(200)
-    expect(sentEmail().to).toBe('uno@example.test,dos@example.test')
+    expect(mockSendEmail.mock.calls.map(([email]) => email.to)).toEqual([
+      'uno@example.test',
+      'dos@example.test',
+    ])
   })
 
   it('prefers LEADS_NOTIFY_EMAIL when both are set', async () => {

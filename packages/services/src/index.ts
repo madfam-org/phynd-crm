@@ -201,6 +201,14 @@ export {
   sanitizeLeadAttribution,
 } from './leads/lead-attribution'
 export { LeadsService } from './leads/leads.service'
+export {
+  WAITING_LEAD_FILTERS,
+  type WaitingLead,
+  type WaitingLeadFilter,
+  type WaitingLeadsCounts,
+  type WaitingLeadsPage,
+  WaitingLeadsService,
+} from './leads/waiting-leads.service'
 export { NotesService } from './notes/notes.service'
 export { NotificationsService } from './notifications/notifications.service'
 export { OffersService } from './offers/offers.service'

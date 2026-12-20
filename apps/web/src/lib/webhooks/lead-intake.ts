@@ -1,5 +1,6 @@
 import { createLogger } from '@phynd/logging'
 import { EmailService } from '@phynd/services'
+import type { SendEmailParams } from '@phynd/services/email'
 import type { LeadAttribution } from '@phynd/types/crm'
 
 // Shared pieces of the lead-intake webhook (`/api/webhooks/lead-intake`): the
@@ -188,22 +189,58 @@ export function formatBookingStart(
  */
 export { nextBusinessDayDueAt } from '@phynd/services/tasks/follow-up-due'
 
+const EMAIL_SHAPE = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/
+
 /**
  * Who is told about a new lead. `LEADS_NOTIFY_EMAIL` (comma-separated); while
- * it is unset or empty, `NAUTA_LEADS_NOTIFY_EMAIL` is used so the address
- * already configured for the nauta webhook keeps working.
+ * it names no usable address, `NAUTA_LEADS_NOTIFY_EMAIL` is used so the address
+ * already configured for the nauta webhook keeps working. An entry that is not
+ * an address is left out with a warning; a repeated address is kept once.
  */
 export function leadNotificationRecipients(
   env: Record<string, string | undefined> = process.env,
 ): string[] {
-  const parse = (value: string | undefined): string[] =>
-    (value ?? '')
+  const parse = (name: string): string[] => {
+    const entries = (env[name] ?? '')
       .split(',')
       .map((entry) => entry.trim())
       .filter((entry) => entry !== '')
+    const usable = entries.filter((entry) => EMAIL_SHAPE.test(entry))
+    if (usable.length < entries.length) {
+      // The count only: an address is personal data.
+      logger.warn(
+        { env: name, ignored: entries.length - usable.length },
+        'lead notification: entries that are not an email address were ignored',
+      )
+    }
+    return [...new Map(usable.map((entry) => [entry.toLowerCase(), entry])).values()]
+  }
 
-  const recipients = parse(env.LEADS_NOTIFY_EMAIL)
-  return recipients.length > 0 ? recipients : parse(env.NAUTA_LEADS_NOTIFY_EMAIL)
+  const recipients = parse('LEADS_NOTIFY_EMAIL')
+  return recipients.length > 0 ? recipients : parse('NAUTA_LEADS_NOTIFY_EMAIL')
+}
+
+/**
+ * Sends one staff email about a lead to each recipient, separately: an address
+ * the provider refuses never costs the others their copy, and a bounce is
+ * recorded against the address it came from. Never throws.
+ */
+export async function sendLeadEmailToStaff(
+  recipients: string[],
+  email: Omit<SendEmailParams, 'to'>,
+  logContext: Record<string, unknown>,
+): Promise<void> {
+  const emailService = new EmailService()
+  let sent = 0
+  for (const to of recipients) {
+    try {
+      const result = await emailService.send({ ...email, to })
+      if (result) sent++
+    } catch (error) {
+      logger.error({ ...logContext, err: error }, 'lead notification failed for one recipient')
+    }
+  }
+  logger.info({ ...logContext, recipients: recipients.length, sent }, 'lead notification sent')
 }
 
 function escapeHtml(value: string | undefined): string {
@@ -280,7 +317,7 @@ function notificationPreheader(
 }
 
 /**
- * One email per captured lead to the humans who follow up. Best effort by
+ * One email per captured lead and recipient, to the humans who follow up. Best effort by
  * design: it runs after the rows are stored, and neither a missing recipient
  * nor a provider error may turn into a failed webhook (the sender would retry
  * a lead that already exists). `EmailService` itself skips with a warning when
@@ -336,10 +373,9 @@ export async function notifyNewLead(lead: NewLeadNotification): Promise<void> {
 
   const subjectPrefix = SUBJECT_PREFIX[lead.source]
 
-  try {
-    const emailService = new EmailService()
-    const sent = await emailService.send({
-      to: recipients.join(','),
+  await sendLeadEmailToStaff(
+    recipients,
+    {
       subject: `${subjectPrefix}: ${lead.name}${lead.company ? ` (${lead.company})` : ''}`,
       html,
       preheader: notificationPreheader(lead, bookingStart),
@@ -348,15 +384,7 @@ export async function notifyNewLead(lead: NewLeadNotification): Promise<void> {
         ...(lead.leadId ? [{ name: 'lead_id', value: lead.leadId }] : []),
         { name: 'contact_id', value: lead.contactId },
       ],
-    })
-    logger.info(
-      { leadId: lead.leadId, source: lead.source, resendId: sent?.id ?? null },
-      'lead notification sent',
-    )
-  } catch (error) {
-    logger.error(
-      { err: error, leadId: lead.leadId, source: lead.source },
-      'lead notification failed',
-    )
-  }
+    },
+    { leadId: lead.leadId, source: lead.source },
+  )
 }

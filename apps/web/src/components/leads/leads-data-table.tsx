@@ -28,7 +28,9 @@ import { toast } from 'sonner'
 import { CreateLeadDialog } from './create-lead-dialog'
 import { DeleteLeadDialog } from './delete-lead-dialog'
 import { EditLeadDialog } from './edit-lead-dialog'
+import { formatLeadDate } from './lead-dates'
 import { LeadTierLabel } from './lead-tier'
+import { LEADS_LIST_LIMIT } from './leads-list-limit'
 
 type LeadsListOutput = inferRouterOutputs<AppRouter>['leads']['list']
 type LeadRow = LeadsListOutput['items'][number]
@@ -70,15 +72,21 @@ export function LeadsDataTable({ initialData }: LeadsDataTableProps) {
   >
   const getStages = pipelinesRouter.getStages as NonNullable<typeof pipelinesRouter.getStages>
 
-  const { data: allLeadsData } = listLeads.useQuery(undefined, {
-    initialData,
-    refetchInterval: 60_000,
-    enabled: viewMode === 'all',
-  })
-  const { data: myLeadsData } = listMineLeads.useQuery(undefined, {
-    refetchInterval: 60_000,
-    enabled: viewMode === 'mine',
-  })
+  const { data: allLeadsData } = listLeads.useQuery(
+    { limit: LEADS_LIST_LIMIT },
+    {
+      initialData,
+      refetchInterval: 60_000,
+      enabled: viewMode === 'all',
+    },
+  )
+  const { data: myLeadsData } = listMineLeads.useQuery(
+    { limit: LEADS_LIST_LIMIT },
+    {
+      refetchInterval: 60_000,
+      enabled: viewMode === 'mine',
+    },
+  )
 
   const leadsData = viewMode === 'mine' ? myLeadsData : allLeadsData
   const leads = (leadsData as LeadsListOutput | undefined)?.items ?? []
@@ -92,6 +100,7 @@ export function LeadsDataTable({ initialData }: LeadsDataTableProps) {
   const tiers = new Map(
     ((tiersData as LeadTiersOutput | undefined) ?? []).map((tier) => [tier.leadId, tier]),
   )
+  const hasMore = (leadsData as LeadsListOutput | undefined)?.hasMore ?? false
   const { data: usersData } = listUsers.useQuery(undefined, {
     retry: false,
   })
@@ -154,6 +163,12 @@ export function LeadsDataTable({ initialData }: LeadsDataTableProps) {
       ),
     },
     { id: 'source', header: 'Source', cell: (row) => row.source ?? '—' },
+    {
+      id: 'created',
+      header: 'Created',
+      className: 'whitespace-nowrap',
+      cell: (row) => formatLeadDate(row.createdAt),
+    },
     {
       id: 'status',
       header: 'Status',
@@ -289,6 +304,12 @@ export function LeadsDataTable({ initialData }: LeadsDataTableProps) {
         selectable
         onSelectionChange={setSelectedKeys}
       />
+      {hasMore && (
+        <p className="text-sm text-muted-foreground">
+          This list shows {LEADS_LIST_LIMIT} leads and there are more. “Waiting longest” has every
+          open lead.
+        </p>
+      )}
       {editLead && (
         <EditLeadDialog
           lead={editLead}

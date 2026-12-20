@@ -28,7 +28,7 @@
  *     09:00 Mexico City on the next business day after the run. A waitlist
  *     lead's task says it is not a sales target.
  *
- * Test leads are skipped, an owner already set is never changed, no in-app
+ * Test leads (by rule, or tagged `test`) are skipped, an owner already set is never changed, no in-app
  * notification and no email is sent, and a second run writes nothing. `--apply`
  * refuses to write anything while the default owner names no CRM user.
  *
@@ -162,9 +162,10 @@ const TEST_EMAIL =
   /(^e2e([-+._][^@]*)?@)|(@([^@]+[.])?(example[.](com|net|org)|invalid|test|example|localhost)$)/
 const TEST_NAME = /\[(e2e|test|prueba)\]/i
 
-/** Test traffic by what the lead carries: source, reserved or e2e address, label. */
-export function isTestLead({ source, email, name }) {
+/** Test traffic: tagged `test`, or by its source, reserved or e2e address, or label. */
+export function isTestLead({ source, email, name, tagged_test }) {
   return (
+    tagged_test === true ||
     TEST_LEAD_SOURCES.includes((source ?? '').trim().toLowerCase()) ||
     TEST_EMAIL.test((email ?? '').trim().toLowerCase()) ||
     TEST_NAME.test(name ?? '')
@@ -192,7 +193,7 @@ export function nextBusinessDayDueAt(now) {
 
 /**
  * What to write for one open lead (`{ id, source, owner_id, contact_owner_id,
- * name, email, has_activity }`), or why nothing is.
+ * name, email, has_activity, tagged_test }`), or why nothing is.
  */
 export function planLead(lead, defaultOwnerId) {
   if (isTestLead(lead)) return { status: 'test' }
@@ -254,7 +255,10 @@ async function runOwnersAndTasks(tx, { apply, defaultOwner, now }) {
   const leads = await tx`
     select l.id, l.source, l.owner_id, c.owner_id as contact_owner_id, c.name, c.email,
            exists (select 1 from activities a
-                   where a.entity_type = 'lead' and a.entity_id = l.id) as has_activity
+                   where a.entity_type = 'lead' and a.entity_id = l.id) as has_activity,
+           exists (select 1 from taggables g join tags t on t.id = g.tag_id
+                   where g.entity_type = 'lead' and g.entity_id = l.id
+                     and lower(t.name) = 'test') as tagged_test
     from leads l left join contacts c on c.id = l.contact_id
     where l.deleted_at is null and l.status = 'new'
     order by l.created_at, l.id`

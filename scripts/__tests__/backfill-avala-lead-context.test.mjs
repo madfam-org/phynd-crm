@@ -323,6 +323,7 @@ test('test traffic is recognised by source, address or label', () => {
     { email: 'a@mail.example.com' },
     { email: 'a@correo.invalid' },
     { name: '[prueba] Ana' },
+    { email: 'ana@empresa-ficticia.mx', tagged_test: true },
   ])
     assert.equal(isTestLead(lead), true, JSON.stringify(lead))
   for (const lead of [{}, { email: 'ana@miexample.com' }, { email: 'e2elena@empresa-ficticia.mx' }])

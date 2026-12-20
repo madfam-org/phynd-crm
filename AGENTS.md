@@ -67,8 +67,9 @@ operations repo:
   Avala keeps the message and context but still drops the consent block (README §
   [Avala webhook receiver](README.md#avala-webhook-receiver)), and its deletions propagate.
   `/leads/waiting` lists open leads by how long they have waited for a person.
-  Built and off, each awaiting a ruling: tiers by rule and the acknowledgement email. Written
-  and not run, each the owner's to order: the lead backfill and the test-lead sweep. The
+  The acknowledgement email is on in production since 2026-12-20 (`PHYND_CRM_LEAD_ACK_ENABLED`,
+  text approved by the owner). Tiers by rule are built and off. The test-lead sweep and the lead
+  backfill ran in production on 2026-12-20; owners and first tasks for old leads did not. The
   2026-11-16 review found no points-based scoring rules in production. What is open:
   [lead-intake plan](docs/LEAD_INTAKE_GAPS_AND_ENRICHMENT_2026-11-16.md), a P1 row in
   [`docs/ROADMAP.md`](docs/ROADMAP.md) § Pending work.

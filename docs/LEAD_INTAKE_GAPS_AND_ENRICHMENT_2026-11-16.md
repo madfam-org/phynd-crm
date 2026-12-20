@@ -12,10 +12,11 @@ A review on 2026-11-16 read every lead in production against the code that creat
 >   staff notification to several addresses; `/leads/waiting`, open leads by how long they have
 >   waited, with counts for no owner, no activity and overdue tasks; a leads list that shows the
 >   created date and no longer stops at 50.
-> - **On `main`, off:** tiers by rule (G2, see there) and the acknowledgement email to a person who
->   asked to be contacted. Each has a switch and waits for a ruling.
-> - **Written, not run:** the backfill (G1, plus owner and task for old leads) and the test-lead
->   sweep (G5). Both are the owner's to order.
+> - **In production since 2026-12-20:** the acknowledgement email to a person who asked to be
+>   contacted, its text approved by the owner.
+> - **On `main`, off:** tiers by rule (G2, see there). Its switch waits for the owner.
+> - **Run in production on 2026-12-20:** the test-lead sweep (G5), then the backfill (G1). Owner and
+>   task for old leads (`--owners-and-tasks`) did not run: the owner's to order.
 > - **Open:** G3 on the contact list, G4, E2 and E3.
 >
 > **Status 2026-11-27:** G1 (with its backfill script, not yet run), the owner, task and

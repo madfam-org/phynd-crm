@@ -102,9 +102,13 @@ export interface CensusTenantTx {
   getAnyContact(id: string): Promise<CensusContactRecord | null>
   createContact(input: { name: string }): Promise<CensusContactRecord>
   renameContact(id: string, name: string): Promise<void>
-  /** A lead in the default pipeline's first stage, or null when there is none. */
+  /**
+   * A lead in the default pipeline's first stage, or null when there is none;
+   * owned like its follow-up task (see `openFollowUpTask`).
+   */
   createLeadInDefaultPipeline(input: {
     contactId: string
+    contactOwnerId: string | null
     source: string
     attribution: LeadAttribution
   }): Promise<{ id: string } | null>
@@ -232,6 +236,7 @@ async function createPick(
 
   const lead = await tx.createLeadInDefaultPipeline({
     contactId: contact.id,
+    contactOwnerId: contact.ownerId,
     source: CENSUS_LEAD_SOURCE,
     attribution: { census: pickAttribution(event) },
   })

@@ -50,6 +50,9 @@ describe('firstContactTitle', () => {
     const long = firstContactTitle('ñ'.repeat(400))
     expect(Array.from(long)).toHaveLength(255)
     expect(long.startsWith('Primer contacto: ')).toBe(true)
+    expect(firstContactTitle('Tienda Ejemplo', 'Revisar prospecto')).toBe(
+      'Revisar prospecto: Tienda Ejemplo',
+    )
   })
 })
 

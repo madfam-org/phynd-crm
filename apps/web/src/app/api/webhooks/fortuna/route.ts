@@ -1,5 +1,10 @@
 import { clientAddress } from '@/lib/client-address'
 import { getCacheManager } from '@/lib/federation/clients'
+import {
+  REVIEW_PROSPECT_TITLE_PREFIX,
+  openFirstContactTask,
+  resolveIntakeLeadOwner,
+} from '@/lib/webhooks/first-contact'
 import { checkRateLimit } from '@/lib/webhooks/rate-limiter'
 import { resolveRedisUrl } from '@phynd/config/connections'
 import { DEFAULT_TENANT_ID } from '@phynd/config/constants'
@@ -7,7 +12,12 @@ import { getDb } from '@phynd/db'
 import { contacts, leads, notes, pipelineStages, pipelines, webhookEvents } from '@phynd/db/schema'
 import { validateWebhookSignature } from '@phynd/federation/webhooks'
 import { createLogger } from '@phynd/logging'
-import { GrantsService, PipelinesService, createServiceContext } from '@phynd/services'
+import {
+  GrantsService,
+  PipelinesService,
+  createServiceContext,
+  withTransaction,
+} from '@phynd/services'
 import { Queue } from 'bullmq'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
@@ -495,8 +505,9 @@ async function recordProspect(
   prospect: ParsedProspect,
   stage: { pipelineId: string; stageId: string },
   payload: FortunaProspectPayload,
-  authorId: string,
+  ctx: ReturnType<typeof createServiceContext>,
 ): Promise<ProspectOutcome> {
+  const authorId = ctx.auth.userId
   // One consistent lock order: the event first, then the email.
   await lockKey(tx, `phynd:fortuna:event:${prospect.idempotencyKey}`)
   const [prior] = await tx
@@ -550,6 +561,11 @@ async function recordProspect(
     // biome-ignore lint/style/noNonNullAssertion: Drizzle .returning() always returns the inserted row
     const contactId = created!.id
 
+    const ownerId = await resolveIntakeLeadOwner(tx, logger, {
+      contactOwnerId: null,
+      source: PROSPECT_LEAD_SOURCE,
+      contactId,
+    })
     const [lead] = await tx
       .insert(leads)
       .values({
@@ -558,12 +574,22 @@ async function recordProspect(
         pipelineId: stage.pipelineId,
         stageId: stage.stageId,
         unsubscribed: true,
+        ownerId,
       })
       .returning({ id: leads.id })
     // biome-ignore lint/style/noNonNullAssertion: Drizzle .returning() always returns the inserted row
     const leadId = lead!.id
 
     await tx.insert(notes).values({ content, entityType: 'lead', entityId: leadId, authorId })
+    // A review, not a first contact: there is no consent to write to them.
+    await openFirstContactTask(withTransaction(ctx, tx), logger, {
+      leadId,
+      ownerId,
+      titlePrefix: REVIEW_PROSPECT_TITLE_PREFIX,
+      subject: company ?? prospect.prospectId,
+      description:
+        'Prospecto calificado por Fortuna, sin consentimiento registrado: lee la nota del lead y no envíes comunicaciones hasta obtenerlo.',
+    })
     outcome = { contactId, leadId, matchedExistingContact: false }
   }
 
@@ -582,7 +608,8 @@ async function recordProspect(
  * record, and recording them must never change who else can be mailed:
  * - nothing here sends, enqueues or enrolls anything;
  * - when the scraped email matches no contact, a new contact is created with
- *   `marketingConsent = false` and an `unsubscribed = true` lead, plus a note;
+ *   `marketingConsent = false` and an `unsubscribed = true` lead, plus a note
+ *   and a review task for its owner;
  * - when it matches an existing contact, only a note is added to that contact:
  *   no lead (an unsubscribed lead would block campaigns to it) and no update.
  * Retries are serialized per idempotency key inside the transaction.
@@ -601,9 +628,7 @@ async function processProspectQualified(payload: FortunaProspectPayload, remaini
     return NextResponse.json({ error: 'Pipeline not configured' }, { status: 500 })
   }
 
-  const result = await db.transaction((tx) =>
-    recordProspect(tx, prospect, stage, payload, ctx.auth.userId),
-  )
+  const result = await db.transaction((tx) => recordProspect(tx, prospect, stage, payload, ctx))
 
   if ('deduplicated' in result) {
     return NextResponse.json(

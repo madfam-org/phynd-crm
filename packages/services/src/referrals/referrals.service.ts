@@ -12,7 +12,10 @@ import {
 } from '@phynd/db/schema'
 import { createLogger } from '@phynd/logging'
 import { and, eq, gt, isNull, lt, sql } from 'drizzle-orm'
-import type { ServiceContext } from '../context'
+import { ActivitiesService } from '../activities/activities.service'
+import { type ServiceContext, type Transaction, withTransaction } from '../context'
+import { nextBusinessDayDueAt } from '../tasks/follow-up-due'
+import { resolveSystemTaskOwner } from '../tasks/system-task-owner'
 
 const logger = createLogger('services:referrals')
 
@@ -141,6 +144,7 @@ export class ReferralService {
         .limit(1)
 
       let contactId: string
+      const contactOwnerId = existingContacts[0]?.ownerId ?? null
       if (existingContacts.length > 0) {
         // biome-ignore lint/style/noNonNullAssertion: checked length above
         contactId = existingContacts[0]!.id
@@ -179,7 +183,12 @@ export class ReferralService {
         throw new Error('No stages found in default pipeline')
       }
 
-      // 4. Create lead
+      // 4. Create the lead with an owner and its first-contact task, like every
+      // other intake route (contact owner, else the configured default owner).
+      const ownerId = await resolveSystemTaskOwner(tx, logger, {
+        contactOwnerId,
+        logContext: { task: 'lead_first_contact', source: 'referral', contact_id: contactId },
+      })
       const [lead] = await tx
         .insert(leads)
         .values({
@@ -189,10 +198,17 @@ export class ReferralService {
           source: 'referral',
           status: 'open',
           score: 60,
+          ownerId,
         })
         .returning()
       // biome-ignore lint/style/noNonNullAssertion: Drizzle .returning() always returns the inserted row
       const newLead = lead!
+      await this.openFirstContactTask(tx, {
+        leadId: newLead.id,
+        ownerId,
+        name: referredName ?? 'referido',
+        description: `Llegó referido desde ${sourceProduct} para ${targetProduct}.`,
+      })
 
       // 5. Find referral campaign for conversion attribution
       const [referralCampaign] = await tx
@@ -249,6 +265,28 @@ export class ReferralService {
     )
 
     return result
+  }
+
+  /** Best effort, in a savepoint: a failed task never loses the referral. */
+  private async openFirstContactTask(
+    tx: Transaction,
+    input: { leadId: string; ownerId: string | null; name: string; description: string },
+  ): Promise<void> {
+    try {
+      await tx.transaction((savepoint) =>
+        new ActivitiesService(withTransaction(this.ctx, savepoint)).create({
+          type: 'task',
+          title: Array.from(`Primer contacto: ${input.name}`).slice(0, 255).join(''),
+          description: input.description,
+          dueAt: nextBusinessDayDueAt(),
+          entityType: 'lead',
+          entityId: input.leadId,
+          ownerId: input.ownerId,
+        }),
+      )
+    } catch (error) {
+      logger.warn({ err: error, leadId: input.leadId }, 'first-contact task not created')
+    }
   }
 
   /**

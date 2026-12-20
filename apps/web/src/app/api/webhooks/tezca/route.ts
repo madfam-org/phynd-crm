@@ -1,4 +1,5 @@
 import { getCacheManager } from '@/lib/federation/clients'
+import { openFirstContactTask, resolveIntakeLeadOwner } from '@/lib/webhooks/first-contact'
 import { handleWebhook } from '@/lib/webhooks/handler'
 import { resolveRedisUrl } from '@phynd/config/connections'
 import { DEFAULT_TENANT_ID } from '@phynd/config/constants'
@@ -129,7 +130,12 @@ async function ensureContact(ctx: TezcaServiceContext, email: string, externalJa
   return contact
 }
 
-async function createDefaultLead(ctx: TezcaServiceContext, contactId: string, source: string) {
+async function createDefaultLead(
+  ctx: TezcaServiceContext,
+  contact: Awaited<ReturnType<typeof ensureContact>>,
+  source: string,
+  taskDescription: string,
+) {
   const leadsService = new LeadsService(ctx)
   const pipelinesService = new PipelinesService(ctx)
   const pipeline = await pipelinesService.getDefault()
@@ -139,11 +145,23 @@ async function createDefaultLead(ctx: TezcaServiceContext, contactId: string, so
   const firstStage = stages[0]
   if (!firstStage) return null
 
+  const ownerId = await resolveIntakeLeadOwner(ctx.db, logger, {
+    contactOwnerId: contact.ownerId,
+    source,
+    contactId: contact.id,
+  })
   const lead = await leadsService.create({
-    contactId,
+    contactId: contact.id,
     source,
     pipelineId: pipeline.id,
     stageId: firstStage.id,
+    ownerId,
+  })
+  await openFirstContactTask(ctx, logger, {
+    leadId: lead.id,
+    ownerId,
+    subject: contact.name,
+    description: taskDescription,
   })
   await enqueueDrip(lead.id)
   return lead
@@ -152,7 +170,12 @@ async function createDefaultLead(ctx: TezcaServiceContext, contactId: string, so
 async function handleNewsletter(data: TezcaNewsletterPayload, ctx: TezcaServiceContext) {
   logger.info({ email: data.email }, 'Processing Tezca newsletter subscription')
   const contact = await ensureContact(ctx, data.email)
-  const lead = await createDefaultLead(ctx, contact.id, 'tezca_newsletter')
+  const lead = await createDefaultLead(
+    ctx,
+    contact,
+    'tezca_newsletter',
+    'Suscripción al boletín de Tezca: no pidió que lo contacten. Revisa y cierra la tarea si no hay nada que atender.',
+  )
   if (lead) {
     logger.info(
       { contactId: contact.id, source: 'tezca_newsletter' },
@@ -168,7 +191,12 @@ async function handleInterest(data: TezcaInterestPayload, ctx: TezcaServiceConte
   )
   const contact = await ensureContact(ctx, data.email, data.janua_user_id)
   const source = `tezca_interest:${data.feature_key}`
-  const lead = await createDefaultLead(ctx, contact.id, source)
+  const lead = await createDefaultLead(
+    ctx,
+    contact,
+    source,
+    `Interés registrado en Tezca: ${data.feature_key}.`,
+  )
   if (lead) {
     logger.info({ contactId: contact.id, source }, 'Created lead from Tezca interest event')
   }

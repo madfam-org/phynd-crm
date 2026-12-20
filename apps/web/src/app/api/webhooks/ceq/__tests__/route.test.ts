@@ -38,6 +38,13 @@ vi.mock('@phynd/logging', () => ({
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }))
 
+const mockResolveOwner = vi.fn()
+const mockOpenFirstContact = vi.fn()
+vi.mock('@/lib/webhooks/first-contact', () => ({
+  resolveIntakeLeadOwner: (...args: unknown[]) => mockResolveOwner(...args),
+  openFirstContactTask: (...args: unknown[]) => mockOpenFirstContact(...args),
+}))
+
 const mockQueueAdd = vi.fn()
 const mockQueueClose = vi.fn()
 vi.mock('bullmq', () => ({
@@ -137,9 +144,37 @@ describe('POST /api/webhooks/ceq — conversion attribution read path', () => {
       mockRecordConversion,
       mockQueueAdd,
       mockQueueClose,
+      mockResolveOwner,
+      mockOpenFirstContact,
     ]) {
       m.mockReset()
     }
+  })
+
+  it('gives the lead an owner and a first-contact task', async () => {
+    primeHappyPath()
+    mockResolveOwner.mockResolvedValueOnce('owner-1')
+    await drive({
+      type: 'interest.created',
+      data: { email: 'prospect@example.com', feature_key: 'render_3d' },
+    })
+    expect(mockLeadCreate).toHaveBeenCalledWith(expect.objectContaining({ ownerId: 'owner-1' }))
+    expect(mockOpenFirstContact).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ leadId: 'lead-1', ownerId: 'owner-1' }),
+    )
+  })
+
+  it('keeps a lead nobody owns, unassigned and with its task', async () => {
+    primeHappyPath()
+    mockResolveOwner.mockResolvedValueOnce(null)
+    await drive({
+      type: 'interest.created',
+      data: { email: 'prospect@example.com', feature_key: 'render_3d' },
+    })
+    expect(mockLeadCreate).toHaveBeenCalledWith(expect.objectContaining({ ownerId: null }))
+    expect(mockOpenFirstContact).toHaveBeenCalledTimes(1)
   })
 
   it('records fortuna_signal_id + utm_content into the conversion metadata', async () => {

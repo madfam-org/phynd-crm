@@ -230,6 +230,7 @@ class DrizzleCensusTx implements CensusTenantTx {
 
   async createLeadInDefaultPipeline(input: {
     contactId: string
+    contactOwnerId: string | null
     source: string
     attribution: LeadAttribution
   }): Promise<{ id: string } | null> {
@@ -238,12 +239,18 @@ class DrizzleCensusTx implements CensusTenantTx {
     if (!pipeline) return null
     const [firstStage] = await pipelines.getStages(pipeline.id)
     if (!firstStage) return null
+    const ownerId = await resolveSystemTaskOwner(this.db, this.deps.logger, {
+      contactOwnerId: input.contactOwnerId,
+      logContext: { task: 'census_pick_lead', contact_id: input.contactId },
+      env: this.deps.env,
+    })
     const lead = await new LeadsService(this.ctx).create({
       contactId: input.contactId,
       source: input.source,
       attribution: input.attribution,
       pipelineId: pipeline.id,
       stageId: firstStage.id,
+      ownerId,
     })
     return { id: lead.id }
   }

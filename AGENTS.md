@@ -172,6 +172,7 @@ under the break-glass rules above; see README § Operator scripts and `docs/IDEN
 - **Transactions**: Multi-table mutations (lead create + conversion, opportunity create/won + conversion, offer auto-redemption) are wrapped in `db.transaction()`
 - **Auto-conversion tracking**: Lead/opportunity creation and status changes auto-record conversion events; conversions auto-redeem linked campaign offers
 - **Lead scoring**: Configurable rules engine evaluating conditions against lead + visitor session + page view data; auto-recomputes on lead create, status change, and visitor identify; breakdown keyed by rule ID (not name)
+- **Lead tiers** (`packages/services/src/lead-scoring/tier-rules.ts`): three rules as data, no points, **off unless `PHYND_CRM_LEAD_TIERS_ENABLED=true`** (proposed, awaiting a ruling). A = sales request from a company domain; B = access request naming DC-3 or compliance; a waitlist entry never gets a tier. Computed on read from the source, the contact's email domain and the capture conversion's intent and interests; nothing is stored. Independent of the points engine
 - **Scoring conditions**: source, status, session_count, page_view_count, has_contact, page_url (contains/eq), 3d_asset_views (forj:// URL scheme)
 - **Fabrication activities**: PravaraMES webhook auto-creates CRM activities on fabrication status changes
 - **Routing**: `/` is the public marketing landing page (static); dashboard lives at `/overview` behind auth; middleware allows `/` unauthenticated, and `/demo` only while demo mode is on

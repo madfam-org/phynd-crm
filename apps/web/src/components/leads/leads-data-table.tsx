@@ -29,10 +29,12 @@ import { CreateLeadDialog } from './create-lead-dialog'
 import { DeleteLeadDialog } from './delete-lead-dialog'
 import { EditLeadDialog } from './edit-lead-dialog'
 import { formatLeadDate } from './lead-dates'
+import { LeadTierLabel } from './lead-tier'
 import { LEADS_LIST_LIMIT } from './leads-list-limit'
 
 type LeadsListOutput = inferRouterOutputs<AppRouter>['leads']['list']
 type LeadRow = LeadsListOutput['items'][number]
+type LeadTiersOutput = inferRouterOutputs<AppRouter>['leadScoring']['tiers']
 type UsersListOutput = inferRouterOutputs<AppRouter>['users']['list']
 type PipelineDefaultOutput = inferRouterOutputs<AppRouter>['pipelines']['getDefault']
 type PipelineStagesOutput = inferRouterOutputs<AppRouter>['pipelines']['getStages']
@@ -88,6 +90,16 @@ export function LeadsDataTable({ initialData }: LeadsDataTableProps) {
 
   const leadsData = viewMode === 'mine' ? myLeadsData : allLeadsData
   const leads = (leadsData as LeadsListOutput | undefined)?.items ?? []
+  const scoringRouter = trpc.leadScoring as NonNullable<typeof trpc.leadScoring>
+  const listTiers = scoringRouter.tiers as NonNullable<typeof scoringRouter.tiers>
+  // Empty while the tier rules are off: the column is then left out.
+  const { data: tiersData } = listTiers.useQuery(
+    { leadIds: leads.map((lead) => lead.id) },
+    { enabled: leads.length > 0 },
+  )
+  const tiers = new Map(
+    ((tiersData as LeadTiersOutput | undefined) ?? []).map((tier) => [tier.leadId, tier]),
+  )
   const hasMore = (leadsData as LeadsListOutput | undefined)?.hasMore ?? false
   const { data: usersData } = listUsers.useQuery(undefined, {
     retry: false,
@@ -162,6 +174,18 @@ export function LeadsDataTable({ initialData }: LeadsDataTableProps) {
       header: 'Status',
       cell: (row) => <Badge variant={statusVariant[row.status] ?? 'default'}>{row.status}</Badge>,
     },
+    ...(tiers.size > 0
+      ? [
+          {
+            id: 'tier',
+            header: 'Tier',
+            cell: (row: LeadRow) => {
+              const tier = tiers.get(row.id)
+              return tier ? <LeadTierLabel tier={tier.tier} reason={tier.reason} /> : '—'
+            },
+          },
+        ]
+      : []),
     {
       id: 'score',
       header: 'Score',

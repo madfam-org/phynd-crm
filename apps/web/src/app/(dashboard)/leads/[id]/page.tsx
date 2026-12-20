@@ -1,4 +1,5 @@
 import { LeadAttributionCard } from '@/components/leads/lead-attribution'
+import { LeadTierLabel } from '@/components/leads/lead-tier'
 import { NotesPanel } from '@/components/notes/notes-panel'
 import { TagsPanel } from '@/components/tags/tags-panel'
 import { EntityTimeline } from '@/components/timeline/entity-timeline'
@@ -26,6 +27,9 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
   if (!lead) notFound()
 
   const contact = lead.contactId ? await caller.contacts.getById({ id: lead.contactId }) : null
+
+  // Empty while the tier rules are off.
+  const [tier] = await caller.leadScoring.tiers({ leadIds: [lead.id] })
 
   // Resolve stage name from pipeline stages
   let stageName: string | null = null
@@ -61,6 +65,15 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
             <span className="text-sm text-muted-foreground">Score</span>
             <p className="font-medium">{lead.score ?? '—'}</p>
           </div>
+          {tier && (
+            <div>
+              <span className="text-sm text-muted-foreground">Tier</span>
+              <div className="mt-1">
+                <LeadTierLabel tier={tier.tier} reason={tier.reason} />
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">{tier.reason}</p>
+            </div>
+          )}
           <div>
             <span className="text-sm text-muted-foreground">Stage</span>
             <p className="font-medium">{stageName ?? '—'}</p>

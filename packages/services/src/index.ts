@@ -188,6 +188,13 @@ export {
 } from './context'
 export { GrantsService } from './grants/grants.service'
 export { LeadScoringService } from './lead-scoring/lead-scoring.service'
+export { type LeadTierResult, LeadTiersService } from './lead-scoring/lead-tiers.service'
+export {
+  LEAD_TIER_RULES,
+  type LeadTier,
+  type LeadTierRule,
+  areLeadTiersEnabled,
+} from './lead-scoring/tier-rules'
 export {
   LEAD_ATTRIBUTION_MAX_LENGTH,
   LEAD_ATTRIBUTION_URL_MAX_LENGTH,

@@ -1,5 +1,10 @@
 import { isFeatureEnabled } from '@phynd/config/features'
-import { LeadScoringService } from '@phynd/services'
+import {
+  LEAD_TIER_RULES,
+  LeadScoringService,
+  LeadTiersService,
+  areLeadTiersEnabled,
+} from '@phynd/services'
 import type { ScoringCondition } from '@phynd/types/crm'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
@@ -28,6 +33,17 @@ const paginationInput = z
   .optional()
 
 export const leadScoringRouter = router({
+  /** The tier rules (in code) and whether this deployment applies them. */
+  tierRules: protectedProcedure.query(() => ({
+    enabled: areLeadTiersEnabled(),
+    rules: LEAD_TIER_RULES.map(({ id, description, tier }) => ({ id, description, tier })),
+  })),
+
+  /** The tier of each lead a rule says something about; empty while they are off. */
+  tiers: protectedProcedure
+    .input(z.object({ leadIds: z.array(z.string()).max(200) }))
+    .query(({ ctx, input }) => new LeadTiersService(ctx).forLeads(input.leadIds)),
+
   listRules: protectedProcedure.input(paginationInput).query(({ ctx, input }) => {
     assertLeadScoring()
     const service = new LeadScoringService(ctx)

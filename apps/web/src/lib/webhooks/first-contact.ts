@@ -4,8 +4,9 @@ import { resolveSystemTaskOwner } from './system-task-owner'
 
 // What every inbound-lead route does once the lead row exists: the lead gets
 // an owner and one "Primer contacto" (first contact) task due the next
-// business day. Used by the Avala, Nauta and lead-intake (Kalya, site forms,
-// Cotiza) receivers so the rule is the same for each.
+// business day. Used by every receiver that creates a lead (Avala, Nauta,
+// lead-intake, Tezca, ceq, Fortuna) so the rule is the same for each. The
+// synthetic probe is the one exception: nobody follows it up.
 //
 // Owner rule: the contact's owner, else `PHYND_CRM_DEFAULT_TASK_OWNER_ID` (the
 // system task owner, see `system-task-owner.ts`), else none. The lead and its
@@ -15,6 +16,9 @@ import { resolveSystemTaskOwner } from './system-task-owner'
 /** Title prefix of the task every inbound lead opens. */
 export const FIRST_CONTACT_TITLE_PREFIX = 'Primer contacto'
 
+/** The same task for a prospect nobody may write to yet (Fortuna). */
+export const REVIEW_PROSPECT_TITLE_PREFIX = 'Revisar prospecto'
+
 /** `activities.title` is varchar(255). */
 const TITLE_MAX = 255
 
@@ -23,8 +27,8 @@ interface WarnLogger {
 }
 
 /** «Primer contacto: <subject>», cut to the column without splitting a character. */
-export function firstContactTitle(subject: string): string {
-  const title = `${FIRST_CONTACT_TITLE_PREFIX}: ${subject}`
+export function firstContactTitle(subject: string, prefix = FIRST_CONTACT_TITLE_PREFIX): string {
+  const title = `${prefix}: ${subject}`
   const chars = Array.from(title)
   return chars.length > TITLE_MAX ? chars.slice(0, TITLE_MAX).join('') : title
 }
@@ -65,6 +69,8 @@ export async function openFirstContactTask(
     ownerId: string | null
     subject: string
     description: string
+    /** Defaults to «Primer contacto». */
+    titlePrefix?: string
     now?: Date
   },
 ): Promise<Date | null> {
@@ -73,7 +79,7 @@ export async function openFirstContactTask(
     await ctx.db.transaction((savepoint) =>
       new ActivitiesService(withTransaction(ctx, savepoint)).create({
         type: 'task',
-        title: firstContactTitle(input.subject),
+        title: firstContactTitle(input.subject, input.titlePrefix),
         description: input.description,
         dueAt,
         entityType: 'lead',

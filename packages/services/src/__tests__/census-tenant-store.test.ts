@@ -257,6 +257,7 @@ describe('createCensusTenantStore', () => {
     const result = await store(db).run((tx) =>
       tx.createLeadInDefaultPipeline({
         contactId: 'contact-1',
+        contactOwnerId: 'owner-1',
         source: 'creator-census',
         attribution: { census: { stage: 'shortlisted' } },
       }),
@@ -268,6 +269,7 @@ describe('createCensusTenantStore', () => {
       attribution: { census: { stage: 'shortlisted' } },
       pipelineId: 'pipe-1',
       stageId: 'stage-1',
+      ownerId: 'owner-1',
     })
   })
 
@@ -275,7 +277,12 @@ describe('createCensusTenantStore', () => {
     services.getDefault.mockResolvedValue(null)
     const { db } = fakeDb()
     const result = await store(db).run((tx) =>
-      tx.createLeadInDefaultPipeline({ contactId: 'c', source: 's', attribution: {} }),
+      tx.createLeadInDefaultPipeline({
+        contactId: 'c',
+        contactOwnerId: null,
+        source: 's',
+        attribution: {},
+      }),
     )
     expect(result).toBeNull()
     expect(services.leadsCreate).not.toHaveBeenCalled()

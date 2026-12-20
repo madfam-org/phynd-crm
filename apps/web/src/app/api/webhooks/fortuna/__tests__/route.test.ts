@@ -85,6 +85,16 @@ vi.mock('@/lib/webhooks/rate-limiter', () => ({
   checkRateLimit: (...args: unknown[]) => mockCheckRateLimit(...args),
 }))
 
+const { mockResolveOwner, mockOpenFirstContact } = vi.hoisted(() => ({
+  mockResolveOwner: vi.fn(),
+  mockOpenFirstContact: vi.fn(),
+}))
+vi.mock('@/lib/webhooks/first-contact', () => ({
+  REVIEW_PROSPECT_TITLE_PREFIX: 'Revisar prospecto',
+  resolveIntakeLeadOwner: (...args: unknown[]) => mockResolveOwner(...args),
+  openFirstContactTask: (...args: unknown[]) => mockOpenFirstContact(...args),
+}))
+
 vi.mock('@phynd/federation/webhooks', () => ({
   validateWebhookSignature: (...args: unknown[]) => mockValidateWebhookSignature(...args),
 }))
@@ -175,6 +185,7 @@ vi.mock('@phynd/services', () => ({
     getDefault: mockGetDefaultPipeline,
     getStages: mockGetStages,
   })),
+  withTransaction: (ctx: Record<string, unknown>, tx: unknown) => ({ ...ctx, db: tx }),
   createServiceContext: vi.fn().mockReturnValue({
     db: mockDb,
     cache: {},
@@ -451,6 +462,7 @@ describe('Fortuna webhook route — prospect.qualified', () => {
     process.env.FORTUNA_WEBHOOK_SECRET = 'test-secret'
     mockCheckRateLimit.mockResolvedValue({ allowed: true, remaining: 99 })
     mockValidateWebhookSignature.mockReturnValue(true)
+    mockResolveOwner.mockResolvedValue('owner-1')
     mockGetDefaultPipeline.mockResolvedValue({ id: 'pipeline-default', isDefault: true })
     mockGetStages.mockResolvedValue([
       { id: 'stage-first', position: 0 },
@@ -493,6 +505,15 @@ describe('Fortuna webhook route — prospect.qualified', () => {
       pipelineId: 'pipeline-default',
       stageId: 'stage-first',
       unsubscribed: true,
+      ownerId: 'owner-1',
+    })
+    // A review task, not a first contact: there is no consent to write.
+    expect(mockOpenFirstContact).toHaveBeenCalledTimes(1)
+    expect(mockOpenFirstContact.mock.calls[0]?.[2]).toMatchObject({
+      leadId: 'lead-new',
+      ownerId: 'owner-1',
+      titlePrefix: 'Revisar prospecto',
+      subject: 'Example Shop',
     })
 
     const [note] = insertedValues(schema.notes)
@@ -592,6 +613,7 @@ describe('Fortuna webhook route — prospect.qualified', () => {
     // No unsubscribed lead (which would block every campaign to this contact),
     // no consent or company change, no new contact.
     expect(insertedValues(schema.leads)).toHaveLength(0)
+    expect(mockOpenFirstContact).not.toHaveBeenCalled()
     expect(insertedValues(schema.contacts)).toHaveLength(0)
     expect(mockDb.update).not.toHaveBeenCalled()
     expect(mockQb.set).not.toHaveBeenCalled()

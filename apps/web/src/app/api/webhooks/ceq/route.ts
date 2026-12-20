@@ -1,4 +1,5 @@
 import { getCacheManager } from '@/lib/federation/clients'
+import { openFirstContactTask, resolveIntakeLeadOwner } from '@/lib/webhooks/first-contact'
 import { handleWebhook } from '@/lib/webhooks/handler'
 import { resolveRedisUrl } from '@phynd/config/connections'
 import { DEFAULT_TENANT_ID } from '@phynd/config/constants'
@@ -221,11 +222,23 @@ async function handleCeqInterestEvent(raw: unknown) {
   // Source string carries the feature_key so the funnel report can segment by
   // which premium template drove the conversion.
   const source = `ceq_interest:${data.feature_key}`
+  const ownerId = await resolveIntakeLeadOwner(ctx.db, logger, {
+    contactOwnerId: contact.ownerId,
+    source,
+    contactId: contact.id,
+  })
   const lead = await leadsService.create({
     contactId: contact.id,
     source,
     pipelineId: stageConfig.pipeline.id,
     stageId: stageConfig.firstStage.id,
+    ownerId,
+  })
+  await openFirstContactTask(ctx, logger, {
+    leadId: lead.id,
+    ownerId,
+    subject: contact.name,
+    description: `Interés registrado en ceq: ${data.feature_key}.`,
   })
 
   logger.info(

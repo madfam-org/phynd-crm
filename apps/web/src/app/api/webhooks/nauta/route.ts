@@ -2,6 +2,7 @@ import { clientAddress } from '@/lib/client-address'
 import { getCacheManager } from '@/lib/federation/clients'
 import { openFirstContactTask, resolveIntakeLeadOwner } from '@/lib/webhooks/first-contact'
 import { acknowledgeLead } from '@/lib/webhooks/lead-acknowledgement'
+import { leadNotificationRecipients, sendLeadEmailToStaff } from '@/lib/webhooks/lead-intake'
 import { checkRateLimit } from '@/lib/webhooks/rate-limiter'
 import { DEFAULT_TENANT_ID } from '@phynd/config/constants'
 import { getDb } from '@phynd/db'
@@ -10,7 +11,6 @@ import { validateMadfamSignature } from '@phynd/federation'
 import { createLogger } from '@phynd/logging'
 import {
   ContactsService,
-  EmailService,
   LeadsService,
   NotesService,
   PipelinesService,
@@ -293,10 +293,11 @@ async function handleLeadCaptured(
 }
 
 /**
- * One email per captured lead to the humans who follow up. Recipient comes
- * from NAUTA_LEADS_NOTIFY_EMAIL (comma-separated allowed), set next to
- * EMAIL_FROM in the web deployment — configuration, not code, because the
- * person on point changes more often than a release ships.
+ * One email per captured lead to the humans who follow up. Recipients come
+ * from configuration, the same list as every other intake route
+ * (`leadNotificationRecipients`: LEADS_NOTIFY_EMAIL, else
+ * NAUTA_LEADS_NOTIFY_EMAIL), because the person on point changes more often
+ * than a release ships.
  *
  * EmailService already fail-opens with a warning when RESEND_API_KEY is
  * absent; this adds the same posture for the recipient. Tags carry the lead
@@ -313,14 +314,11 @@ async function notifyNewNautaLead(lead: {
   planInterest?: string
   page?: string
 }): Promise<void> {
-  const recipients = (process.env.NAUTA_LEADS_NOTIFY_EMAIL ?? '')
-    .split(',')
-    .map((value) => value.trim())
-    .filter((value) => value !== '')
+  const recipients = leadNotificationRecipients()
   if (recipients.length === 0) {
     logger.warn(
       { leadId: lead.leadId },
-      'NAUTA_LEADS_NOTIFY_EMAIL not configured — nauta lead captured with no notification',
+      'LEADS_NOTIFY_EMAIL not configured — nauta lead captured with no notification',
     )
     return
   }
@@ -359,10 +357,9 @@ async function notifyNewNautaLead(lead: {
     '</div>',
   ].join('')
 
-  try {
-    const emailService = new EmailService()
-    const sent = await emailService.send({
-      to: recipients.join(','),
+  await sendLeadEmailToStaff(
+    recipients,
+    {
       subject: `Nuevo lead Nauta: ${lead.name}${lead.company ? ` (${lead.company})` : ''}`,
       html,
       preheader: lead.message?.slice(0, 120) ?? `Plan: ${lead.planInterest ?? 'sin definir'}`,
@@ -371,11 +368,9 @@ async function notifyNewNautaLead(lead: {
         ...(lead.leadId ? [{ name: 'lead_id', value: lead.leadId }] : []),
         { name: 'contact_id', value: lead.contactId },
       ],
-    })
-    logger.info({ leadId: lead.leadId, resendId: sent?.id ?? null }, 'nauta lead notification sent')
-  } catch (error) {
-    logger.error({ err: error, leadId: lead.leadId }, 'nauta lead notification failed')
-  }
+    },
+    { leadId: lead.leadId, source: 'nauta' },
+  )
 }
 
 async function createDefaultLead(

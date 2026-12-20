@@ -24,6 +24,10 @@ function getResend(): Resend | null {
 }
 
 export interface SendEmailParams {
+  /**
+   * One address. Never a comma-joined list: the provider reads that as a single
+   * malformed address and refuses the email. Send once per recipient.
+   */
   to: string
   /**
    * Overrides the deployment's sender (`EMAIL_FROM`) for mail a person should

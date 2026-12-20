@@ -473,7 +473,7 @@ The receiver:
 - verifies `x-madfam-signature` with `PHYND_CRM_EVENTS_SECRET`;
 - rate-limits inbound requests;
 - deduplicates by Avala `event_id` in `webhook_events`;
-- maps `avala.lead.captured` into a contact, a lead, the visitor session and the `visitor_to_lead` conversion. The lead gets an owner (the contact's owner, else `PHYND_CRM_DEFAULT_TASK_OWNER_ID`, else none with a `DEFAULT_TASK_OWNER_UNAVAILABLE` warning; the owner gets an in-app notification), `leads.attribution` with the page, UTM parameters and `lead_type`, a note on the lead (author `service:avala`) with the prospect's message and context (page, Avala source, lead type, standard, intent, interests; a waitlist entry is marked as not a sales target), a «Primer contacto» task due the next business day, and one email to `LEADS_NOTIFY_EMAIL` (best effort). The consent block is still not stored. Leads stored before this change: `scripts/backfill-avala-lead-context.mjs` (owner-run, dry-run first);
+- maps `avala.lead.captured` into a contact, a lead, the visitor session and the `visitor_to_lead` conversion. The lead gets an owner (the contact's owner, else `PHYND_CRM_DEFAULT_TASK_OWNER_ID`, else none with a `DEFAULT_TASK_OWNER_UNAVAILABLE` warning; the owner gets an in-app notification), `leads.attribution` with the page, UTM parameters and `lead_type`, a note on the lead (author `service:avala`) with the prospect's message and context (page, Avala source, lead type, standard, intent, interests; a waitlist entry is marked as not a sales target), a «Primer contacto» task due the next business day, and one email to each `LEADS_NOTIFY_EMAIL` address (best effort). The consent block is still not stored. Leads stored before this change: `scripts/backfill-avala-lead-context.mjs` (owner-run, dry-run first);
 - handles `avala.lead.deleted` (`payload.lead.id`, else `aggregate.id`): every CRM lead created from that Avala lead is soft-deleted with its Avala note and its pending first-contact task; the contact is soft-deleted too unless another live lead, an opportunity, quote, order, engagement or case, a linked Janua account or a customer stage keeps it; the stored `avala.lead.captured` record keeps only its envelope and the Avala lead id. One transaction; a replayed capture of a deleted lead is ignored;
 - maps Avala search/page/conversion/user/tenant/billing events into CRM activity and conversion records.
 
@@ -526,7 +526,7 @@ For a lead event the receiver:
 - writes a note on the contact with the prospect's message and where it came from (including the tenant, when sent, and for a quote request its number or id, total with currency or «sin precio aún», and item count);
 - gives the lead an owner: the contact's owner, else `PHYND_CRM_DEFAULT_TASK_OWNER_ID` when it names a CRM user, else none with one `DEFAULT_TASK_OWNER_UNAVAILABLE` warning; an owner gets an in-app assignment notification;
 - opens a «Primer contacto» task on the lead, due the next business day, with the lead's owner (unassigned when the lead has none; `activities.update` with `ownerId` assigns it);
-- after the transaction commits, emails the addresses in `LEADS_NOTIFY_EMAIL` (comma-separated; falls back to `NAUTA_LEADS_NOTIFY_EMAIL`). A notification problem never fails the request.
+- after the transaction commits, emails each address in `LEADS_NOTIFY_EMAIL` (comma-separated, one email per address; falls back to `NAUTA_LEADS_NOTIFY_EMAIL`). A notification problem never fails the request.
 
 ## Creator-census hand-off
 

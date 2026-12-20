@@ -343,6 +343,20 @@ describe('lead notification via Resend', () => {
     expect(call.tags).toContainEqual({ name: 'lead_id', value: 'lead-1' })
   })
 
+  it('sends each configured recipient their own email, from the list every route shares', async () => {
+    process.env.LEADS_NOTIFY_EMAIL = 'uno@example.test, dos@example.test'
+    try {
+      const res = await POST(signedRequest(JSON.stringify(makeLeadEvent())))
+      expect(res.status).toBe(200)
+    } finally {
+      delete process.env.LEADS_NOTIFY_EMAIL
+    }
+    expect(mockSendEmail.mock.calls.map(([email]) => email.to)).toEqual([
+      'uno@example.test',
+      'dos@example.test',
+    ])
+  })
+
   it('a Resend failure never bounces the webhook — the lead is already safe', async () => {
     mockSendEmail.mockRejectedValue(new Error('resend down'))
     const res = await POST(signedRequest(JSON.stringify(makeLeadEvent())))

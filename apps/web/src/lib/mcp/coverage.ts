@@ -82,6 +82,7 @@ export const MCP_COVERAGE: Readonly<Record<string, ProcedureCoverage>> = {
   // ── leads ─────────────────────────────────────────────────────────────────
   'leads.list': { tools: [MCP_TOOL_NAMES.leadsList], service: 'LeadsService.list' },
   'leads.listMine': { exempt: PER_USER },
+  'leads.waiting': { exempt: NEXT_SLICE },
   'leads.listByContactId': { exempt: NEXT_SLICE },
   'leads.getById': { exempt: NEXT_SLICE },
   'leads.create': { exempt: WRITE },

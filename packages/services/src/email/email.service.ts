@@ -29,6 +29,11 @@ export interface SendEmailParams {
    * malformed address and refuses the email. Send once per recipient.
    */
   to: string
+  /**
+   * Overrides the deployment's sender (`EMAIL_FROM`) for mail a person should
+   * be able to answer. Only an address on a domain verified with the provider.
+   */
+  from?: string
   subject: string
   html: string
   /**
@@ -56,7 +61,7 @@ export class EmailService {
     }
 
     const { data, error } = await resend.emails.send({
-      from: resolveSenderIdentity(),
+      from: params.from ?? resolveSenderIdentity(),
       to: params.to,
       subject: params.subject,
       html: injectPreheader(params.html, params.preheader),

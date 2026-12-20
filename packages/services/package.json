@@ -13,6 +13,7 @@
     "./errors": "./src/errors.ts",
     "./identity": "./src/identity/index.ts",
     "./leads/lead-attribution": "./src/leads/lead-attribution.ts",
+    "./leads/test-lead": "./src/leads/test-lead.ts",
     "./email": "./src/email/email.service.ts",
     "./email/preheader": "./src/email/preheader.ts",
     "./email/unsubscribe-token": "./src/email/unsubscribe-token.ts",

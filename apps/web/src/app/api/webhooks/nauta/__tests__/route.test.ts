@@ -81,6 +81,12 @@ const mockCreateLead = vi.fn().mockResolvedValue(mockLead)
 const mockCreateNote = vi.fn().mockResolvedValue({ id: 'note-1' })
 const mockSendEmail = vi.fn().mockResolvedValue({ id: 'resend-msg-1' })
 
+const mockAcknowledgeLead = vi.fn().mockResolvedValue(undefined)
+vi.mock('@/lib/webhooks/lead-acknowledgement', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/webhooks/lead-acknowledgement')>()),
+  acknowledgeLead: (...args: unknown[]) => mockAcknowledgeLead(...args),
+}))
+
 vi.mock('@phynd/services', () => ({
   createServiceContext: (db: unknown) => ({ db }),
   ContactsService: vi.fn().mockImplementation(() => ({
@@ -301,6 +307,19 @@ describe('POST /api/webhooks/nauta', () => {
     mockCheckRateLimit.mockResolvedValue({ allowed: false, remaining: 0 })
     const res = await POST(signedRequest(JSON.stringify(makeLeadEvent())))
     expect(res.status).toBe(429)
+  })
+})
+
+describe('acknowledgement to the person', () => {
+  it('is asked for once per captured lead', async () => {
+    mockAcknowledgeLead.mockClear()
+    await POST(signedRequest(JSON.stringify(makeLeadEvent())))
+    expect(mockAcknowledgeLead).toHaveBeenCalledTimes(1)
+    expect(mockAcknowledgeLead.mock.calls[0]?.[1]).toMatchObject({
+      product: 'Nauta',
+      leadId: 'lead-1',
+      email: 'prospect@clinica.mx',
+    })
   })
 })
 

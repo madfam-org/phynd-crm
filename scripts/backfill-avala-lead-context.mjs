@@ -14,9 +14,23 @@
  *   - the attribution keys the lead lacks (`landing_page`, `utm_*`,
  *     `lead_type`); keys the lead already has are never changed.
  *
- * It opens no task and sets no owner. A lead that already has a
+ * By itself it opens no task and sets no owner. A lead that already has a
  * `service:avala` note gets no second one, so a second run writes nothing.
  * Deleted leads and redacted records (an Avala deletion) are skipped.
+ *
+ * With `--owners-and-tasks` it also does, for every live lead in status `new`
+ * from ANY source, what the intake routes do today for a new one:
+ *
+ *   - a lead without an owner gets one: its contact's owner, else the user
+ *     `PHYND_CRM_DEFAULT_TASK_OWNER_ID` names (a CRM user id or
+ *     `janua:<subject>`). Pending tasks on the lead that nobody owns follow it;
+ *   - a lead with no activity at all gets one «Primer contacto: …» task, due
+ *     09:00 Mexico City on the next business day after the run. A waitlist
+ *     lead's task says it is not a sales target.
+ *
+ * Test leads (by rule, or tagged `test`) are skipped, an owner already set is never changed, no in-app
+ * notification and no email is sent, and a second run writes nothing. `--apply`
+ * refuses to write anything while the default owner names no CRM user.
  *
  * Output: counts only — never names, emails, messages or ids.
  *
@@ -27,13 +41,16 @@
  * Usage (local / port-forward):
  *   DATABASE_URL=postgresql://... node scripts/backfill-avala-lead-context.mjs [--json]
  *   DATABASE_URL=... node scripts/backfill-avala-lead-context.mjs --apply
+ *   DATABASE_URL=... PHYND_CRM_DEFAULT_TASK_OWNER_ID=... \
+ *     node scripts/backfill-avala-lead-context.mjs --owners-and-tasks [--apply]
  *
  * Usage (in-cluster, piped from a checkout; see the break-glass rules in AGENTS.md):
  *   kubectl -n phynd-crm exec -i deploy/phynd-crm-worker -- \
- *     node --input-type=module - [--apply] < scripts/backfill-avala-lead-context.mjs
+ *     node --input-type=module - [--owners-and-tasks] [--apply] < scripts/backfill-avala-lead-context.mjs
  *
  * Options:
- *   --apply                 write the notes and attribution
+ *   --apply                 write (default: dry-run)
+ *   --owners-and-tasks      also give ownerless leads an owner and a first task
  *   --json                  print the machine-readable report only
  *   --database-env <NAME>   read the URL from env NAME (e.g. DATABASE_URL_TABLACO)
  */
@@ -131,6 +148,158 @@ export function avalaLeadNote(context) {
 }
 
 // ---------------------------------------------------------------------------
+// Owners and first-contact tasks (`--owners-and-tasks`): same rules as
+// apps/web/src/lib/webhooks/first-contact.ts and, for the due date and the
+// default owner, packages/services/src/tasks/.
+// ---------------------------------------------------------------------------
+
+const DEFAULT_OWNER_ENV = 'PHYND_CRM_DEFAULT_TASK_OWNER_ID'
+const JANUA_SUBJECT_PREFIX = 'janua:'
+const TITLE_MAX = 255
+
+const TEST_LEAD_SOURCES = ['provisioning_smoke', 'synthetic-probe']
+const TEST_EMAIL =
+  /(^e2e([-+._][^@]*)?@)|(@([^@]+[.])?(example[.](com|net|org)|invalid|test|example|localhost)$)/
+const TEST_NAME = /\[(e2e|test|prueba)\]/i
+
+/** Test traffic: tagged `test`, or by its source, reserved or e2e address, or label. */
+export function isTestLead({ source, email, name, tagged_test }) {
+  return (
+    tagged_test === true ||
+    TEST_LEAD_SOURCES.includes((source ?? '').trim().toLowerCase()) ||
+    TEST_EMAIL.test((email ?? '').trim().toLowerCase()) ||
+    TEST_NAME.test(name ?? '')
+  )
+}
+
+/** 09:00 Mexico City (UTC-6 all year) on the next business day after `now`. */
+export function nextBusinessDayDueAt(now) {
+  const [year, month, day] = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Mexico_City',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  })
+    .format(now)
+    .split('-')
+    .map(Number)
+  const cursor = new Date(Date.UTC(year, month - 1, day))
+  do {
+    cursor.setUTCDate(cursor.getUTCDate() + 1)
+  } while (cursor.getUTCDay() === 0 || cursor.getUTCDay() === 6)
+  cursor.setUTCHours(15, 0, 0, 0)
+  return cursor
+}
+
+/**
+ * What to write for one open lead (`{ id, source, owner_id, contact_owner_id,
+ * name, email, has_activity, tagged_test }`), or why nothing is.
+ */
+export function planLead(lead, defaultOwnerId) {
+  if (isTestLead(lead)) return { status: 'test' }
+  const waitlist = lead.source === 'ec_waitlist'
+  const ownerId = lead.owner_id ?? lead.contact_owner_id ?? defaultOwnerId
+  const setOwner = !lead.owner_id
+  if (lead.has_activity) return { status: 'planned', ownerId, setOwner, waitlist, task: null }
+  const description = [`Lead sin atender. Llegó por: ${lead.source ?? 'origen desconocido'}.`]
+  if (waitlist) description.push(`L${WAITLIST_LINE.slice(1)}`)
+  else description.push('Lee su mensaje en las notas antes de contactar.')
+  const title = `Primer contacto: ${lead.name ?? lead.email ?? 'sin nombre'}`
+  return {
+    status: 'planned',
+    ownerId,
+    setOwner,
+    waitlist,
+    task: {
+      title: Array.from(title).slice(0, TITLE_MAX).join(''),
+      description: description.join(' '),
+    },
+  }
+}
+
+export function emptyOwnersReport() {
+  return {
+    default_owner_found: false,
+    open_leads: 0,
+    skipped_test: 0,
+    owners_to_set: 0,
+    tasks_to_open: 0,
+    tasks_to_open_waitlist: 0,
+    owners_written: 0,
+    unowned_tasks_assigned: 0,
+    tasks_written: 0,
+  }
+}
+
+async function findDefaultOwner(tx, configured) {
+  const value = (configured ?? '').trim()
+  if (!value) return null
+  const subject = value.startsWith(JANUA_SUBJECT_PREFIX)
+    ? value.slice(JANUA_SUBJECT_PREFIX.length).trim()
+    : null
+  const rows =
+    subject === null
+      ? await tx`select id from users where id = ${value} limit 1`
+      : await tx`select id from users where external_janua_id = ${subject} limit 1`
+  return rows[0]?.id ?? null
+}
+
+async function runOwnersAndTasks(tx, { apply, defaultOwner, now }) {
+  const report = emptyOwnersReport()
+  const defaultOwnerId = await findDefaultOwner(tx, defaultOwner)
+  report.default_owner_found = defaultOwnerId !== null
+  if (apply && !defaultOwnerId) {
+    throw new Error(`${DEFAULT_OWNER_ENV} names no CRM user; nothing was written`)
+  }
+  const dueAt = nextBusinessDayDueAt(now)
+  const leads = await tx`
+    select l.id, l.source, l.owner_id, c.owner_id as contact_owner_id, c.name, c.email,
+           exists (select 1 from activities a
+                   where a.entity_type = 'lead' and a.entity_id = l.id) as has_activity,
+           exists (select 1 from taggables g join tags t on t.id = g.tag_id
+                   where g.entity_type = 'lead' and g.entity_id = l.id
+                     and lower(t.name) = 'test') as tagged_test
+    from leads l left join contacts c on c.id = l.contact_id
+    where l.deleted_at is null and l.status = 'new'
+    order by l.created_at, l.id`
+  for (const lead of leads) {
+    report.open_leads++
+    const plan = planLead(lead, defaultOwnerId)
+    if (plan.status === 'test') {
+      report.skipped_test++
+      continue
+    }
+    if (plan.setOwner) report.owners_to_set++
+    if (plan.task) {
+      report.tasks_to_open++
+      if (plan.waitlist) report.tasks_to_open_waitlist++
+    }
+    if (!apply) continue
+
+    if (plan.setOwner) {
+      const updated = await tx`
+        update leads set owner_id = ${plan.ownerId}, updated_at = now()
+        where id = ${lead.id} and owner_id is null returning id`
+      report.owners_written += updated.length
+      const assigned = await tx`
+        update activities set owner_id = ${plan.ownerId}, updated_at = now()
+        where entity_type = 'lead' and entity_id = ${lead.id}
+          and status = 'pending' and owner_id is null returning id`
+      report.unowned_tasks_assigned += assigned.length
+    }
+    if (plan.task) {
+      await tx`
+        insert into activities
+          (id, type, title, description, status, due_at, entity_type, entity_id, owner_id)
+        values (${randomUUID()}, 'task', ${plan.task.title}, ${plan.task.description},
+                'pending', ${dueAt}, 'lead', ${lead.id}, ${plan.ownerId})`
+      report.tasks_written++
+    }
+  }
+  return report
+}
+
+// ---------------------------------------------------------------------------
 // Plan and run
 // ---------------------------------------------------------------------------
 
@@ -205,7 +374,10 @@ async function findLead(tx, eventId, avalaLeadId) {
   return { ...lead, has_avala_note: notes.length > 0 }
 }
 
-export async function runBackfill(sql, { apply }) {
+export async function runBackfill(
+  sql,
+  { apply, ownersAndTasks = false, defaultOwner, now = new Date() },
+) {
   const report = emptyReport(apply ? 'apply' : 'dry-run')
   const work = async (tx) => {
     await tx`set local statement_timeout = '120s'`
@@ -263,6 +435,9 @@ export async function runBackfill(sql, { apply }) {
         report.attributions_written++
       }
     }
+    if (ownersAndTasks) {
+      report.owners_and_tasks = await runOwnersAndTasks(tx, { apply, defaultOwner, now })
+    }
   }
   if (apply) await sql.begin(work)
   else await sql.begin('read only', work)
@@ -270,11 +445,12 @@ export async function runBackfill(sql, { apply }) {
 }
 
 export function parseArgs(argv) {
-  const args = { json: false, apply: false, databaseEnv: 'DATABASE_URL' }
+  const args = { json: false, apply: false, ownersAndTasks: false, databaseEnv: 'DATABASE_URL' }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--json') args.json = true
     else if (a === '--apply') args.apply = true
+    else if (a === '--owners-and-tasks') args.ownersAndTasks = true
     else if (a === '--database-env') args.databaseEnv = argv[++i] ?? ''
     else if (a === '-') continue
     else throw new Error(`unknown argument: ${a}`)
@@ -318,6 +494,20 @@ function printHuman(report) {
   if (report.mode === 'apply') {
     lines.push(`written: ${report.notes_written} notes, ${report.attributions_written} attributions`)
   }
+  const owners = report.owners_and_tasks
+  if (owners) {
+    lines.push(
+      `default owner: ${owners.default_owner_found ? 'found' : `NOT FOUND (${DEFAULT_OWNER_ENV}); --apply would refuse`}`,
+      `open leads: ${owners.open_leads} (${owners.skipped_test} test leads skipped)`,
+      `owners: ${owners.owners_to_set} leads to assign`,
+      `first-contact tasks: ${owners.tasks_to_open} to open (${owners.tasks_to_open_waitlist} on waitlist entries)`,
+    )
+    if (report.mode === 'apply') {
+      lines.push(
+        `written: ${owners.owners_written} owners, ${owners.tasks_written} tasks; ${owners.unowned_tasks_assigned} existing unowned tasks assigned`,
+      )
+    }
+  }
   process.stdout.write(`${lines.join('\n')}\n`)
 }
 
@@ -332,7 +522,11 @@ async function main() {
   const postgres = createRequire(resolved)(resolved)
   const sql = postgres(url, { max: 1, connect_timeout: 10, idle_timeout: 5, onnotice: () => {} })
   try {
-    const report = await runBackfill(sql, { apply: args.apply })
+    const report = await runBackfill(sql, {
+      apply: args.apply,
+      ownersAndTasks: args.ownersAndTasks,
+      defaultOwner: process.env[DEFAULT_OWNER_ENV],
+    })
     if (args.json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`)
     else printHuman(report)
   } finally {

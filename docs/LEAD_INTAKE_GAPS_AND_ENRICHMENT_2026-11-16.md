@@ -6,10 +6,17 @@
 
 A review on 2026-11-16 read every lead in production against the code that created it. It found that leads arrive reliably, but the CRM loses part of what the sender sends, hides where a contact came from, and nothing assigns or scores leads, so they wait unworked. This document lists each gap with the fix, then the data-enrichment design.
 
-> **Status 2026-12-19:** `/leads/waiting` lists open leads by how long they have waited, with
-> counts for no owner, no activity and overdue tasks; the leads list shows the created date and no
-> longer stops at 50. Both leave test entries to the G5 rule (`packages/services/src/leads/test-lead.ts`),
-> which the new view applies; the plain list still shows them.
+> **Status 2026-12-20:**
+>
+> - **In production:** an owner and a first task on every intake route (G2 point 1 is complete); the
+>   staff notification to several addresses; `/leads/waiting`, open leads by how long they have
+>   waited, with counts for no owner, no activity and overdue tasks; a leads list that shows the
+>   created date and no longer stops at 50.
+> - **On `main`, off:** tiers by rule (G2, see there) and the acknowledgement email to a person who
+>   asked to be contacted. Each has a switch and waits for a ruling.
+> - **Written, not run:** the backfill (G1, plus owner and task for old leads) and the test-lead
+>   sweep (G5). Both are the owner's to order.
+> - **Open:** G3 on the contact list, G4, E2 and E3.
 >
 > **Status 2026-11-27:** G1 (with its backfill script, not yet run), the owner, task and
 > notification part of G2, and G6 for Avala are built; see each section. Seeded scoring rules and
@@ -56,6 +63,8 @@ A review on 2026-11-16 read every lead in production against the code that creat
   3. **Tiers from score:** A ≥ 7 (call within 1 business day), B 4–6, C ≤ 3. A `waitlist` lead is always C and is flagged "notify when available", never "sell", because Avala marks those standards `capture_in_progress_not_for_sale`.
 - **Tests:** a scoring unit test per rule, and an intake test asserting owner, task and score.
 - **Built (2026-11-27), point 1 only:** the Avala, Nauta and lead-intake routes set the lead's owner (contact owner, else `PHYND_CRM_DEFAULT_TASK_OWNER_ID`, else none with a warning), notify that owner in-app, and open a «Primer contacto» task due the next business day; Avala leads also get the notification email. No routing rules. Points 2 and 3 (seeded rules and tiers) are business values awaiting a ruling and are not built.
+- **Built (2026-12-20):** point 1 on the routes that still lacked it (Tezca, ceq, Fortuna, referral apply, creator census). A Fortuna prospect's task is «Revisar prospecto», because there is no consent to write to them. The synthetic probe opens none.
+- **Points 2 and 3 replaced by a smaller proposal, built and off:** three rules without points (`packages/services/src/lead-scoring/tier-rules.ts`), shown only while `PHYND_CRM_LEAD_TIERS_ENABLED=true`. A: a sales request from a company domain. B: an access request naming DC-3 or compliance. A waitlist entry never gets a tier. The points table above is not planned until there is conversion history to tune it.
 
 ### G3 — The contact list hides the source (MEDIUM)
 
@@ -72,6 +81,7 @@ A review on 2026-11-16 read every lead in production against the code that creat
 ### G5 — Test data pollutes the pipeline (LOW)
 
 - **Fix:** mark synthetic sources as test at intake: `provisioning_smoke`, `*.invalid` and `e2e-*` addresses, and the Nauta e2e probes. Use a lead `status` such as `test`, or an `is_test` flag, excluded from lists and metrics by default. Run a one-off sweep to tag the existing ones.
+- **Built (2026-12-20):** the rule is in `packages/services/src/leads/test-lead.ts` (synthetic source, reserved or end-to-end address, `[e2e]`/`[test]`/`[prueba]` label, or the tag `test`). It is applied when leads are read, not stored at intake, so there is no `is_test` column: `/leads/waiting` hides test entries, the plain list and the metrics still include them. Sweep: `scripts/sweep-test-leads.mjs`, dry-run by default, not yet run.
 
 ### G6 — Deletion does not propagate from the sender (LOW, privacy)
 
@@ -102,7 +112,7 @@ A review on 2026-11-16 read every lead in production against the code that creat
 
 ## 4. Order of work
 
-Status 2026-11-26: no step below has started.
+Status 2026-12-20: 1 is built (its backfill not run), 2 is built with tiers off, 3 has its rule and sweep (not run), 7 is done for Avala; 4, 5 and 6 are open.
 
 1. **G1 and its backfill.** Small, and it unblocks informed calls.
 2. **G2: owner, task and scoring.**

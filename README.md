@@ -198,7 +198,7 @@ The full model is in [`docs/IDENTITY.md`](docs/IDENTITY.md). In short:
 
 ### Operator scripts (dry-run first)
 
-Both scripts are owner-run, print counts and short ids only, and resolve the
+These scripts are owner-run, print counts and short ids only, and resolve the
 `postgres` driver from the repo root or from the worker image. Run them locally
 against a port-forward, or piped into the worker pod under the break-glass rules
 in [`AGENTS.md`](AGENTS.md). Pass `--database-env DATABASE_URL_<TENANT>` for a

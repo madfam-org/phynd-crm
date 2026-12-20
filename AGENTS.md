@@ -35,7 +35,7 @@ redirect and should not become the source of truth again.
 - `ECOSYSTEM.md`
 - `docs/ROADMAP.md` — canonical phase map, gap scorecard and "Pending work", the single prioritized backlog
 - `docs/MADFAM_TRUTH_LAYER_REMEDIATION.md` — executable workstreams WS0–WS9
-- `docs/LEAD_INTAKE_GAPS_AND_ENRICHMENT_2026-11-16.md` — lead-intake gaps G1–G6 and enrichment plan (not started as of 2026-11-26)
+- `docs/LEAD_INTAKE_GAPS_AND_ENRICHMENT_2026-11-16.md` — lead-intake gaps G1–G6 and enrichment plan; its status block says what is live, off and not run (2026-12-20)
 - `docs/runbooks/` — operator runbooks (`PILOT_GO_LIVE.md`, `apply-migrations.md`, `payment-evidence-storage.md`; the client-engagement operator runbook is kept in the private operations repo)
 - `infra/`
 - `.github/workflows/`
@@ -52,25 +52,26 @@ redirect and should not become the source of truth again.
 Regenerate or repair these files with
 `internal-devops/scripts/sync-agent-docs.py` from the labspace ecosystem.
 
-## Commercial pipeline state (2026-11-26)
+## Commercial pipeline state (2026-11-26; Prospecting updated 2026-12-20)
 
 What is true for this repository at each stage of the business pipeline, read on `main` on
-2026-11-26. The cross-repo source is the business pipeline audit of that date in the private
+2026-11-26 (Prospecting: 2026-12-20). The cross-repo source is the business pipeline audit of that date in the private
 operations repo:
 [`internal-devops` `audits/2026-11-26-business-pipeline/README.md`](https://github.com/madfam-org/internal-devops/blob/main/audits/2026-11-26-business-pipeline/README.md)
 (private).
 
-- **Prospecting.** Leads arrive through three receivers. The lead-intake route (Kalya, site
-  forms, Cotiza) writes a contact, a lead, a note, a follow-up task and a notification email
-  (README § [Lead-intake webhook](README.md#lead-intake-webhook)). Every inbound route (Avala,
-  Nauta, lead intake) gives the lead an owner (System task owner rule) and a «Primer contacto»
-  task; the Avala route also keeps the message, lead type and context (note on the lead,
-  attribution) and sends the email, but still drops the consent block (README §
-  [Avala webhook receiver](README.md#avala-webhook-receiver)). Avala deletions propagate
-  (`avala.lead.deleted`). Every lead is scored on create, but the 2026-11-16 review
-  found no scoring rules configured in production. No item of the
-  [lead-intake plan](docs/LEAD_INTAKE_GAPS_AND_ENRICHMENT_2026-11-16.md) has been built; it is a
-  P1 row in [`docs/ROADMAP.md`](docs/ROADMAP.md) § Pending work.
+- **Prospecting.** Every route that creates a lead gives it an owner (System task owner rule)
+  and a first task: Avala, Nauta, lead intake (Kalya, site forms, Cotiza), Tezca, ceq, Fortuna
+  (a review task: no consent to write), referral apply and the creator census. Avala, Nauta and
+  lead intake also email staff (README § [Lead-intake webhook](README.md#lead-intake-webhook));
+  Avala keeps the message and context but still drops the consent block (README §
+  [Avala webhook receiver](README.md#avala-webhook-receiver)), and its deletions propagate.
+  `/leads/waiting` lists open leads by how long they have waited for a person.
+  Built and off, each awaiting a ruling: tiers by rule and the acknowledgement email. Written
+  and not run, each the owner's to order: the lead backfill and the test-lead sweep. The
+  2026-11-16 review found no points-based scoring rules in production. What is open:
+  [lead-intake plan](docs/LEAD_INTAKE_GAPS_AND_ENRICHMENT_2026-11-16.md), a P1 row in
+  [`docs/ROADMAP.md`](docs/ROADMAP.md) § Pending work.
 - **Consent.** The consent capture API answers 503 while its secret is unset
   ([`docs/CONSENT_API.md`](docs/CONSENT_API.md)); whether production sets it was not verified.
 - **Creator-census hand-off.** Built and off on both sides; the event is registered

@@ -37,6 +37,13 @@ const mockPropagateDeletion = vi.fn().mockResolvedValue({
   eventsRedacted: 1,
 })
 const mockCreateDeletionStore = vi.fn((ctx: unknown) => ({ ctx }))
+// The eligibility rule is the real one; only the send is replaced.
+const mockAcknowledgeLead = vi.fn().mockResolvedValue(undefined)
+vi.mock('@/lib/webhooks/lead-acknowledgement', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/webhooks/lead-acknowledgement')>()),
+  acknowledgeLead: (...args: unknown[]) => mockAcknowledgeLead(...args),
+}))
+
 vi.mock('@/lib/webhooks/avala-lead-deletion', () => ({
   propagateAvalaLeadDeletion: (...args: unknown[]) => mockPropagateDeletion(...args),
   createAvalaLeadDeletionStore: (ctx: unknown) => mockCreateDeletionStore(ctx),
@@ -211,6 +218,7 @@ beforeEach(() => {
   mockResolveOwner.mockClear().mockResolvedValue(null)
   mockOpenFirstContact.mockClear().mockResolvedValue(new Date('2026-05-27T15:00:00.000Z'))
   mockNotifyNewLead.mockClear().mockResolvedValue(undefined)
+  mockAcknowledgeLead.mockClear()
   mockPropagateDeletion.mockClear()
   mockCreateDeletionStore.mockClear()
 })
@@ -321,6 +329,25 @@ describe('POST /api/webhooks/avala', () => {
     )
   })
 
+  it('acknowledges a request for contact, and never a waitlist entry', async () => {
+    await POST(signedRequest(JSON.stringify(makeLeadEvent())))
+    expect(mockAcknowledgeLead).toHaveBeenCalledTimes(1)
+    expect(mockAcknowledgeLead.mock.calls[0]?.[1]).toMatchObject({
+      product: 'Avala',
+      contactId: 'contact-1',
+      leadId: 'lead-1',
+      email: 'lead@example.com',
+    })
+
+    mockAcknowledgeLead.mockClear()
+    const event = makeLeadEvent()
+    const lead = (event.payload as { lead: Record<string, unknown> }).lead
+    lead.source = 'ec_waitlist'
+    await POST(signedRequest(JSON.stringify(event)))
+    expect(mockCreateLead).toHaveBeenCalledTimes(2)
+    expect(mockAcknowledgeLead).not.toHaveBeenCalled()
+  })
+
   it('creates nothing new on a redelivery of the same event', async () => {
     mockSelectLimit.mockResolvedValueOnce([{ id: 'prior' }])
     const res = await POST(signedRequest(JSON.stringify(makeLeadEvent())))
@@ -330,6 +357,7 @@ describe('POST /api/webhooks/avala', () => {
     expect(mockCreateNote).not.toHaveBeenCalled()
     expect(mockOpenFirstContact).not.toHaveBeenCalled()
     expect(mockNotifyNewLead).not.toHaveBeenCalled()
+    expect(mockAcknowledgeLead).not.toHaveBeenCalled()
   })
 
   it('marks a waitlist entry as not a sales target in its task', async () => {

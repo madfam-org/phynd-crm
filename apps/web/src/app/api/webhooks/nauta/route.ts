@@ -1,6 +1,7 @@
 import { clientAddress } from '@/lib/client-address'
 import { getCacheManager } from '@/lib/federation/clients'
 import { openFirstContactTask, resolveIntakeLeadOwner } from '@/lib/webhooks/first-contact'
+import { acknowledgeLead } from '@/lib/webhooks/lead-acknowledgement'
 import { checkRateLimit } from '@/lib/webhooks/rate-limiter'
 import { DEFAULT_TENANT_ID } from '@phynd/config/constants'
 import { getDb } from '@phynd/db'
@@ -279,6 +280,16 @@ async function handleLeadCaptured(
     planInterest,
     page,
   })
+  if (crmLead) {
+    await acknowledgeLead(ctx, {
+      product: 'Nauta',
+      contactId: contact.id,
+      leadId: crmLead.id,
+      email,
+      name: readString(lead.name),
+      source: 'nauta',
+    })
+  }
 }
 
 /**

@@ -11,6 +11,7 @@ import {
   propagateAvalaLeadDeletion,
 } from '@/lib/webhooks/avala-lead-deletion'
 import { openFirstContactTask, resolveIntakeLeadOwner } from '@/lib/webhooks/first-contact'
+import { acknowledgeLead, avalaLeadAskedForContact } from '@/lib/webhooks/lead-acknowledgement'
 import { notifyNewLead } from '@/lib/webhooks/lead-intake'
 import { checkRateLimit } from '@/lib/webhooks/rate-limiter'
 import { DEFAULT_TENANT_ID } from '@phynd/config/constants'
@@ -324,6 +325,16 @@ async function handleLeadCaptured(
     leadType: context.leadType,
     ecCode: context.ecCode,
   })
+  if (avalaLeadAskedForContact(context)) {
+    await acknowledgeLead(ctx, {
+      product: 'Avala',
+      contactId: contact.id,
+      leadId: crmLead.id,
+      email,
+      name,
+      source: context.source,
+    })
+  }
 }
 
 /**

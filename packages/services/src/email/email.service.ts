@@ -25,6 +25,11 @@ function getResend(): Resend | null {
 
 export interface SendEmailParams {
   to: string
+  /**
+   * Overrides the deployment's sender (`EMAIL_FROM`) for mail a person should
+   * be able to answer. Only an address on a domain verified with the provider.
+   */
+  from?: string
   subject: string
   html: string
   /**
@@ -52,7 +57,7 @@ export class EmailService {
     }
 
     const { data, error } = await resend.emails.send({
-      from: resolveSenderIdentity(),
+      from: params.from ?? resolveSenderIdentity(),
       to: params.to,
       subject: params.subject,
       html: injectPreheader(params.html, params.preheader),

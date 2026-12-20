@@ -48,6 +48,12 @@ spec:
             # and still stores the lead — notification is best-effort by design.
             - name: NAUTA_LEADS_NOTIFY_EMAIL
               value: "aldo@madfam.io"
+            # «Recibimos su solicitud» to a person who sent an Avala or Nauta form
+            # asking to be contacted (lib/webhooks/lead-acknowledgement.ts). Only
+            # the exact string "true" turns it on; remove the entry to turn it off.
+            # Text approved by the owner on 2026-12-20.
+            - name: PHYND_CRM_LEAD_ACK_ENABLED
+              value: "true"
             # Owner of tasks the system opens on a contact without owner
             # (lead-intake follow-up, Dhanam failed payment): the operator's
             # account, as janua:<subject>. It names a person's account, so it

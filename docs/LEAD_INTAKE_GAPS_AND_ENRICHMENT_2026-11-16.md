@@ -6,6 +6,11 @@
 
 A review on 2026-11-16 read every lead in production against the code that created it. It found that leads arrive reliably, but the CRM loses part of what the sender sends, hides where a contact came from, and nothing assigns or scores leads, so they wait unworked. This document lists each gap with the fix, then the data-enrichment design.
 
+> **Status 2026-12-19:** `/leads/waiting` lists open leads by how long they have waited, with
+> counts for no owner, no activity and overdue tasks; the leads list shows the created date and no
+> longer stops at 50. Both leave test entries to the G5 rule (`packages/services/src/leads/test-lead.ts`),
+> which the new view applies; the plain list still shows them.
+>
 > **Status 2026-11-27:** G1 (with its backfill script, not yet run), the owner, task and
 > notification part of G2, and G6 for Avala are built; see each section. Seeded scoring rules and
 > tiers (G2 points 2 and 3), G3–G5, E2 and E3 are not.

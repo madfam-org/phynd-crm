@@ -67,6 +67,10 @@ operations repo:
   Avala keeps the message and context but still drops the consent block (README §
   [Avala webhook receiver](README.md#avala-webhook-receiver)), and its deletions propagate.
   `/leads/waiting` lists open leads by how long they have waited for a person.
+  Only an admin or a manager gives a lead an owner or changes it; a `sales_rep` asks for a
+  transfer and an admin or a manager approves or declines it on `/leads/waiting` (Lead owner
+  rule, below; on `main` since 2026-12-20, in production after the next promotion). The project
+  lead's account keeps `manager` (owner's decision, 2026-12-20), so the rule does not apply to it.
   The acknowledgement email is on in production since 2026-12-20 (`PHYND_CRM_LEAD_ACK_ENABLED`,
   text approved by the owner). Tiers by rule are built and off. The test-lead sweep and the lead
   backfill ran in production on 2026-12-20; owners and first tasks for old leads did not. The
@@ -373,7 +377,7 @@ Canonical roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md). Full remediation plan:
 - **CSV export**: Export contacts/leads/opportunities to CSV (all or selected rows)
 - **CSV import**: Import contacts from CSV with column mapping UI (`/contacts` page, max 500 per import)
 - **Pipeline settings**: Full pipeline and stage CRUD at `/settings/pipelines` with drag-to-reorder stages via `@hello-pangea/dnd`
-- **Owner column**: Leads and opportunities tables show owner name, edit dialogs have owner select
+- **Owner column**: Leads and opportunities tables show owner name, edit dialogs have owner select (the lead dialog only for admin and manager; others see the owner and, as `sales_rep`, «Solicitar transferencia»)
 - **Health endpoint**: `GET /api/health` returns `{ status: 'ok', service: 'phynd-crm', version: '0.1.0' }` for Docker/Kubernetes/edge health checks
 - **Lead detail page**: `/leads/[id]` — info card + timeline + notes + tags
 - **Opportunity detail page**: `/opportunities/[id]` — info card + timeline + notes + tags

@@ -25,8 +25,12 @@ vi.mock('@/lib/trpc/client', () => {
   const list = { useQuery: () => ({ data: { items: [] } }) }
   const mutation = { useMutation: () => ({ isPending: false }) }
   const router = { list, listByContactId: list, create: mutation, update: mutation }
+  // The lead owner picker is shown to an admin or a manager (lead-transfer.test.tsx
+  // covers the other roles).
+  const me = { useQuery: () => ({ data: { crmUserId: null, leadOwner: { assign: true } } }) }
+  const directory = { useQuery: () => ({ data: [] }) }
   const routers = {
-    users: router,
+    users: { ...router, me, directory },
     contacts: router,
     quotes: router,
     offers: router,

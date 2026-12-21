@@ -55,6 +55,40 @@ export function isStaffRole(value: unknown): value is StaffRole {
   return typeof value === 'string' && (STAFF_ROLES as readonly string[]).includes(value)
 }
 
+/** Staff roles that set or change a lead's owner directly. */
+export const LEAD_OWNER_ASSIGNER_ROLES = ['admin', 'manager'] as const
+
+/** Staff roles that may ask for a lead to change owner (an assigner decides). */
+export const LEAD_TRANSFER_REQUESTER_ROLES = ['sales_rep'] as const
+
+const includesAny = (roles: readonly string[], allowed: readonly string[]) =>
+  roles.some((role) => allowed.includes(role))
+
+/**
+ * Whether this principal may set or change a lead's owner (`leads.owner_id`).
+ *
+ * A staff session (a signed-in Janua user, or any principal holding a staff
+ * role) may only as `admin` or `manager`; `sales_rep`, `viewer` and a session
+ * with no role ask for a transfer instead. Every other principal (webhook,
+ * worker, service, machine and MCP clients) keeps writing owners as before:
+ * the system task owner rule assigns new inbound leads.
+ */
+export function mayAssignLeadOwner(auth: Pick<AuthContext, 'roles' | 'januaSub'>): boolean {
+  if (includesAny(auth.roles, LEAD_OWNER_ASSIGNER_ROLES)) return true
+  if (auth.januaSub !== undefined || auth.roles.some(isStaffRole)) return false
+  return true
+}
+
+/** Whether this principal may ask for a lead to change owner. */
+export function mayRequestLeadTransfer(auth: Pick<AuthContext, 'roles'>): boolean {
+  return includesAny(auth.roles, LEAD_TRANSFER_REQUESTER_ROLES)
+}
+
+/** Whether this principal approves and declines transfer requests (`admin`, `manager`). */
+export function mayDecideLeadTransfer(auth: Pick<AuthContext, 'roles'>): boolean {
+  return includesAny(auth.roles, LEAD_OWNER_ASSIGNER_ROLES)
+}
+
 /** Error code for a Janua identity that has no linked CRM user. */
 export const CRM_USER_NOT_LINKED = 'CRM_USER_NOT_LINKED' as const
 

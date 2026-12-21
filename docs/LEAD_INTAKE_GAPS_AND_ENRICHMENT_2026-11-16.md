@@ -15,6 +15,10 @@ A review on 2026-11-16 read every lead in production against the code that creat
 > - **In production since 2026-12-20:** the acknowledgement email to a person who asked to be
 >   contacted, its text approved by the owner.
 > - **On `main`, off:** tiers by rule (G2, see there). Its switch waits for the owner.
+> - **On `main` since 2026-12-20, in production after the next promotion:** only an admin or a
+>   manager gives a lead an owner or changes it; a `sales_rep` asks for a transfer and an admin or
+>   a manager approves or declines it on `/leads/waiting` (`docs/IDENTITY.md` § Staff roles). The
+>   project lead's account keeps `manager` (the owner's decision), so the rule does not apply to it.
 > - **Run in production on 2026-12-20:** the test-lead sweep (G5), then the backfill (G1). Owner and
 >   task for old leads (`--owners-and-tasks`) did not run: the owner's to order.
 > - **Open:** G3 on the contact list, G4, E2 and E3.

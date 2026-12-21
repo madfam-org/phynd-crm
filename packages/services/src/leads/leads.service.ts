@@ -7,6 +7,7 @@ import { actorIdOf } from '../identity/actor'
 import { LeadScoringService } from '../lead-scoring/lead-scoring.service'
 import { NotificationsService } from '../notifications/notifications.service'
 import { sanitizeLeadAttribution } from './lead-attribution'
+import { assertMayAssignLeadOwner, recordLeadOwnerChange } from './lead-owner'
 
 export interface LeadListFilters {
   ownerId?: string
@@ -97,12 +98,14 @@ export class LeadsService {
     /**
      * The CRM user who owns the lead from the start (intake routes pass the
      * system owner rule's answer). That user gets an in-app assignment
-     * notification.
+     * notification. A staff session needs `admin` or `manager` to pass one
+     * (`mayAssignLeadOwner`).
      */
     ownerId?: string | null
   }) {
     // Whatever the caller passes, only the known attribution shape is stored.
     const { attribution, ownerId, ...rest } = data
+    if (ownerId) assertMayAssignLeadOwner(this.ctx)
     const fields = ownerId ? { ...rest, ownerId } : rest
     const values =
       attribution === undefined
@@ -128,6 +131,12 @@ export class LeadsService {
     await this.triggerScoring(created.id)
 
     if (ownerId) {
+      recordLeadOwnerChange(this.ctx, {
+        leadId: created.id,
+        fromOwnerId: null,
+        toOwnerId: ownerId,
+        via: 'created',
+      })
       // In its own (sub)transaction, like scoring: a failed insert never
       // aborts the caller's transaction or loses the lead.
       try {
@@ -153,11 +162,13 @@ export class LeadsService {
       ownerId: string
     }>,
   ) {
-    // Check if owner is changing for notification
+    // An owner change needs the role for it (a sales_rep or viewer asks for a
+    // transfer instead), and is recorded and notified.
     let previousOwnerId: string | null = null
     if (data.ownerId) {
       const current = await this.getById(id)
       previousOwnerId = current?.ownerId ?? null
+      if (data.ownerId !== previousOwnerId) assertMayAssignLeadOwner(this.ctx)
     }
 
     const [lead] = await this.ctx.db.update(leads).set(data).where(eq(leads.id, id)).returning()
@@ -167,8 +178,13 @@ export class LeadsService {
       await this.triggerScoring(id)
     }
 
-    // Notify new owner on assignment
     if (lead && data.ownerId && data.ownerId !== previousOwnerId) {
+      recordLeadOwnerChange(this.ctx, {
+        leadId: id,
+        fromOwnerId: previousOwnerId,
+        toOwnerId: data.ownerId,
+        via: 'direct',
+      })
       await this.notifyOwnerAssignment(data.ownerId, 'lead', id, lead.source ?? 'Lead')
     }
 

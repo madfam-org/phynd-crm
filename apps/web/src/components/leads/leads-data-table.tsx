@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { exportToCsv } from '@/lib/csv-export'
+import type { StaffLocale } from '@/lib/leads/transfer-copy'
 import { trpc } from '@/lib/trpc/client'
 import type { AppRouter } from '@phynd/api'
 import type { inferRouterOutputs } from '@trpc/server'
@@ -35,12 +36,14 @@ import { LEADS_LIST_LIMIT } from './leads-list-limit'
 type LeadsListOutput = inferRouterOutputs<AppRouter>['leads']['list']
 type LeadRow = LeadsListOutput['items'][number]
 type LeadTiersOutput = inferRouterOutputs<AppRouter>['leadScoring']['tiers']
-type UsersListOutput = inferRouterOutputs<AppRouter>['users']['list']
+type DirectoryOutput = inferRouterOutputs<AppRouter>['users']['directory']
 type PipelineDefaultOutput = inferRouterOutputs<AppRouter>['pipelines']['getDefault']
 type PipelineStagesOutput = inferRouterOutputs<AppRouter>['pipelines']['getStages']
 
 interface LeadsDataTableProps {
   initialData: LeadsListOutput
+  /** Language of the owner and transfer strings in the edit dialog. */
+  locale?: StaffLocale
 }
 
 const statusVariant: Record<string, 'default' | 'success' | 'warning' | 'secondary'> = {
@@ -55,7 +58,7 @@ const LEAD_STATUSES = ['new', 'contacted', 'qualified', 'unqualified', 'converte
 
 type ViewMode = 'all' | 'mine'
 
-export function LeadsDataTable({ initialData }: LeadsDataTableProps) {
+export function LeadsDataTable({ initialData, locale }: LeadsDataTableProps) {
   const [viewMode, setViewMode] = useState<ViewMode>('all')
 
   const leadsRouter = trpc.leads as NonNullable<typeof trpc.leads>
@@ -66,7 +69,8 @@ export function LeadsDataTable({ initialData }: LeadsDataTableProps) {
   const bulkUpdateLeadStatus = leadsRouter.bulkUpdateStatus as NonNullable<
     typeof leadsRouter.bulkUpdateStatus
   >
-  const listUsers = usersRouter.list as NonNullable<typeof usersRouter.list>
+  // Names for the owner column: any staff member may read the directory.
+  const directoryQuery = usersRouter.directory as NonNullable<typeof usersRouter.directory>
   const getDefaultPipeline = pipelinesRouter.getDefault as NonNullable<
     typeof pipelinesRouter.getDefault
   >
@@ -101,10 +105,10 @@ export function LeadsDataTable({ initialData }: LeadsDataTableProps) {
     ((tiersData as LeadTiersOutput | undefined) ?? []).map((tier) => [tier.leadId, tier]),
   )
   const hasMore = (leadsData as LeadsListOutput | undefined)?.hasMore ?? false
-  const { data: usersData } = listUsers.useQuery(undefined, {
+  const { data: usersData } = directoryQuery.useQuery(undefined, {
     retry: false,
   })
-  const users = (usersData as UsersListOutput | undefined)?.items ?? []
+  const users = (usersData as DirectoryOutput | undefined) ?? []
   const { data: defaultPipelineData } = getDefaultPipeline.useQuery()
   const defaultPipeline = defaultPipelineData as PipelineDefaultOutput | undefined
   const pipelineId = defaultPipeline?.id ?? ''
@@ -121,7 +125,7 @@ export function LeadsDataTable({ initialData }: LeadsDataTableProps) {
   const userMap = useMemo(() => {
     const map = new Map<string, string>()
     for (const u of users) {
-      map.set(u.id, u.name ?? u.email)
+      map.set(u.id, u.name)
     }
     return map
   }, [users])
@@ -315,6 +319,7 @@ export function LeadsDataTable({ initialData }: LeadsDataTableProps) {
           lead={editLead}
           open={!!editLead}
           onOpenChange={(open) => !open && setEditLead(null)}
+          locale={locale}
         />
       )}
       {leadToDelete && (

@@ -58,6 +58,16 @@ jobs:
           PHYND_CENSUS_IT_DATABASE_URL: postgresql://phynd:phynd@localhost:5432/phynd_crm
           PHYND_CENSUS_IT_REDIS_URL: redis://localhost:6379
           PHYND_CENSUS_IT_REQUIRED: "true"
+      - name: Lead transfer requests integration test (Postgres)
+        # One pending request per lead (partial unique index), an approval and
+        # the owner change in one commit, a stale approval changing nothing,
+        # an approval racing a decline. The test creates and migrates its own
+        # database (phynd_crm_lead_transfer_it) with scripts/db-migrate.mjs.
+        # REQUIRED makes it fail, not skip, if the URL is missing.
+        run: pnpm --filter @phynd/services exec vitest run src/__tests__/lead-transfers-postgres.integration.test.ts
+        env:
+          PHYND_LEAD_TRANSFER_IT_DATABASE_URL: postgresql://phynd:phynd@localhost:5432/phynd_crm
+          PHYND_LEAD_TRANSFER_IT_REQUIRED: "true"
       - run: pnpm --filter @phynd/web exec playwright install --with-deps chromium
       - run: pnpm --filter @phynd/web test:e2e
         env:

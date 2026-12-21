@@ -68,11 +68,37 @@ grants no role). The `roles` Janua puts in its tokens are kept in the session
 for display but never authorize anything in the CRM. So the role an admin sets
 on the Users screen is what `requireRole` (`packages/api/src/trpc.ts`), the PII
 masking rule (`packages/services/src/pii/mask.ts`) and every other reader of
-`auth.roles` see. The only role-gated procedures are admin-only (`users.*`,
-`consent.suppressionRemove`); `manager`, `sales_rep` and `viewer` reach every
-other procedure alike. An unlinked break-glass session
-(`PHYND_ALLOW_UNLINKED_SIGNIN=true`) has no roles. Service, machine, MCP,
-webhook, worker, demo and dev principals keep their fixed roles.
+`auth.roles` see. What each role may do:
+
+| Role | Users and suppressions | A lead's owner | Transfer requests | Everything else |
+|---|---|---|---|---|
+| `admin` | manages (`users.*` except `me` and `directory`, `consent.suppressionRemove`) | sets and changes | lists, approves, declines | yes |
+| `manager` | no | sets and changes | lists, approves, declines | yes |
+| `sales_rep` | no | sees it | asks for a lead to move, to themselves or to someone named, with a reason; withdraws their own | yes |
+| `viewer` | no | sees it | no | yes |
+
+A lead's owner (`leads.owner_id`) is set or changed by a staff session only
+with `admin` or `manager`: `LeadsService.update` and `create` refuse anything
+else with FORBIDDEN (`mayAssignLeadOwner` in `packages/types/src/auth.ts`).
+`moveToStage` and `bulkUpdateStatus` never write the owner, and `leads.create`
+takes no owner from its input. A `sales_rep` asks instead
+(`leadTransfers.request`, table `lead_transfer_requests`, one pending request
+per lead); an admin or a manager approves, which sets the owner in the same
+transaction and only if the lead still has the owner it had when the request
+was made, or declines with a reason. The requester, the previous owner and the
+new owner are notified in the app. Every owner change (`via` `created`,
+`direct` or `transfer_request`) and every request and decision is one record
+of the audit logger `services:leads:owner` (events `leads.owner_change` and
+`leads.transfer_request`: actor, lead, from, to; the record's time is when).
+The owner fields of other records (opportunities, quotes, orders, activities,
+grant applications, cases, engagements) keep the earlier rule: any staff role
+sets them.
+
+An unlinked break-glass session (`PHYND_ALLOW_UNLINKED_SIGNIN=true`) has no
+roles, so it may not change a lead's owner either. Service, machine, MCP,
+webhook, worker, demo and dev principals keep their fixed roles, and the ones
+that create leads (intake webhooks, the worker, the census consumer, the
+referral path) keep assigning owners with the system task owner rule.
 
 ### Resolution per request
 

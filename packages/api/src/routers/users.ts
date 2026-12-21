@@ -1,5 +1,10 @@
 import { UsersService } from '@phynd/services'
-import { STAFF_ROLES } from '@phynd/types/auth'
+import {
+  STAFF_ROLES,
+  mayAssignLeadOwner,
+  mayDecideLeadTransfer,
+  mayRequestLeadTransfer,
+} from '@phynd/types/auth'
 import { z } from 'zod'
 import { protectedProcedure, requireRole, router } from '../trpc'
 
@@ -83,12 +88,29 @@ export const usersRouter = router({
       return service.unlinkJanua(input.id)
     }),
 
-  /** The caller's own identity: Janua subject and linked CRM user (any signed-in user). */
+  /**
+   * The caller's own identity (any signed-in user): Janua subject, linked CRM
+   * user, roles, and what the caller may do with a lead's owner, so screens
+   * show only the controls the server accepts.
+   */
   me: protectedProcedure.query(({ ctx }) => ({
     januaSub: ctx.auth.januaSub ?? null,
     crmUserId: ctx.auth.crmUserId ?? null,
     linked: Boolean(ctx.auth.crmUserId),
+    roles: ctx.auth.roles,
+    leadOwner: {
+      assign: mayAssignLeadOwner(ctx.auth),
+      requestTransfer: mayRequestLeadTransfer(ctx.auth),
+      decideTransfers: mayDecideLeadTransfer(ctx.auth),
+    },
   })),
+
+  /**
+   * Every CRM user's id and name, for owner pickers and owner columns. Any
+   * staff member: `list` is admin-only, so without this a manager's owner
+   * picker is empty.
+   */
+  directory: protectedProcedure.query(({ ctx }) => new UsersService(ctx).directory()),
 
   delete: adminProcedure.input(z.object({ id: z.string().uuid() })).mutation(({ ctx, input }) => {
     const service = new UsersService(ctx)

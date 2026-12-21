@@ -40,6 +40,14 @@ export class ConflictError extends ServiceError {
   }
 }
 
+/** The principal may not do this (for example, change a lead's owner without the role). */
+export class ForbiddenError extends ServiceError {
+  constructor(message: string, details?: Record<string, unknown>) {
+    super(message, 'FORBIDDEN', 403, details)
+    this.name = 'ForbiddenError'
+  }
+}
+
 /**
  * The signed-in Janua identity has no CRM user linked through
  * `users.external_janua_id`, so a procedure that writes or reads per-user rows

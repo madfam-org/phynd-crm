@@ -200,6 +200,17 @@ export {
   LEAD_ATTRIBUTION_URL_MAX_LENGTH,
   sanitizeLeadAttribution,
 } from './leads/lead-attribution'
+export {
+  LEAD_OWNER_FORBIDDEN_MESSAGE,
+  type LeadOwnerChangeVia,
+} from './leads/lead-owner'
+export {
+  LEAD_TRANSFER_REASON_MAX_LENGTH,
+  LEAD_TRANSFER_STALE_MESSAGE,
+  type LeadTransferPerson,
+  type LeadTransferView,
+  LeadTransfersService,
+} from './leads/lead-transfers.service'
 export { LeadsService } from './leads/leads.service'
 export {
   WAITING_LEAD_FILTERS,
@@ -277,7 +288,7 @@ export { SearchService, type SearchResult } from './search/search.service'
 export { TagsService } from './tags/tags.service'
 export { TimelineService, type TimelineEntry } from './timeline/timeline.service'
 export { UnifiedProfileService } from './unified-profile/profile.service'
-export { UsersService } from './users/users.service'
+export { type StaffDirectoryEntry, UsersService } from './users/users.service'
 export {
   CRM_USER_CACHE_TTL_MS,
   CrmUserResolver,

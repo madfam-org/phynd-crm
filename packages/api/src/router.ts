@@ -12,6 +12,7 @@ import { engagementsRouter } from './routers/engagements'
 import { federationHealthRouter } from './routers/federation-health'
 import { grantsRouter } from './routers/grants'
 import { leadScoringRouter } from './routers/lead-scoring'
+import { leadTransfersRouter } from './routers/lead-transfers'
 import { leadsRouter } from './routers/leads'
 import { notesRouter } from './routers/notes'
 import { notificationsRouter } from './routers/notifications'
@@ -47,6 +48,7 @@ export const appRouter = router({
   federationHealth: federationHealthRouter,
   grants: grantsRouter,
   leadScoring: leadScoringRouter,
+  leadTransfers: leadTransfersRouter,
   leads: leadsRouter,
   notes: notesRouter,
   notifications: notificationsRouter,

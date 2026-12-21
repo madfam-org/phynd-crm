@@ -291,6 +291,8 @@ describe('admin linking', () => {
       januaSub: SUB,
       crmUserId: null,
       linked: false,
+      roles: ['viewer'],
+      leadOwner: { assign: false, requestTransfer: false, decideTransfers: false },
     })
   })
 })

@@ -90,6 +90,10 @@ export const MCP_COVERAGE: Readonly<Record<string, ProcedureCoverage>> = {
   'leads.moveToStage': { exempt: WRITE },
   'leads.bulkUpdateStatus': { exempt: WRITE },
   'leads.delete': { exempt: WRITE },
+  'leadTransfers.*': {
+    exempt:
+      'lead transfer requests: who asks for a lead and who decides are staff actions between named people; reads included',
+  },
 
   // ── activities (tasks) ────────────────────────────────────────────────────
   // tasks_list_open calls the same listRecent, narrowed to open tasks (type

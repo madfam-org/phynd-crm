@@ -3,6 +3,7 @@ import { createLogger } from '@phynd/logging'
 import type { PaginatedResult, PaginationInput } from '@phynd/types/crm'
 import { and, eq, gt, isNotNull, isNull } from 'drizzle-orm'
 import type { ServiceContext } from '../context'
+import { isUniqueViolation } from '../db-errors'
 import { ConflictError, NotFoundError } from '../errors'
 import { actorIdOf } from '../identity/actor'
 import { crmUserResolver } from '../identity/crm-user-resolver'
@@ -11,13 +12,14 @@ const auditLogger = createLogger('services:users:janua-link')
 
 type UserRow = typeof users.$inferSelect
 
-/** Postgres unique_violation, possibly wrapped by Drizzle (`DrizzleQueryError.cause`). */
-function isUniqueViolation(err: unknown): boolean {
-  for (let e = err as { code?: unknown; cause?: unknown } | undefined; e; ) {
-    if (e.code === '23505') return true
-    e = e.cause as typeof e
-  }
-  return false
+/** The directory is a picker, not a listing: the CRM has a handful of users. */
+const DIRECTORY_LIMIT = 500
+
+/** A staff member as other staff see them: an id and a name to show. */
+export interface StaffDirectoryEntry {
+  id: string
+  /** `users.name`, or the email when the user has no name. */
+  name: string
 }
 
 export class UsersService {
@@ -44,6 +46,19 @@ export class UsersService {
       nextCursor: hasMore ? (items[items.length - 1]?.id ?? null) : null,
       hasMore,
     }
+  }
+
+  /**
+   * Every CRM user as a name to pick or show (lead owner pickers, owner
+   * columns): ids and names only, no role, link or other field.
+   */
+  async directory(): Promise<StaffDirectoryEntry[]> {
+    const rows = await this.ctx.db
+      .select({ id: users.id, name: users.name, email: users.email })
+      .from(users)
+      .orderBy(users.name, users.email)
+      .limit(DIRECTORY_LIMIT)
+    return rows.map((row) => ({ id: row.id, name: row.name || row.email }))
   }
 
   async getById(id: string) {

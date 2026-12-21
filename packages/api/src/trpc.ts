@@ -30,6 +30,7 @@ const serviceErrorToTrpcCode: Record<string, TRPCError['code']> = {
   NOT_FOUND: 'NOT_FOUND',
   VALIDATION_ERROR: 'BAD_REQUEST',
   CONFLICT: 'CONFLICT',
+  FORBIDDEN: 'FORBIDDEN',
   FEDERATION_ERROR: 'INTERNAL_SERVER_ERROR',
   [CRM_USER_NOT_LINKED]: 'PRECONDITION_FAILED',
 }
@@ -44,6 +45,7 @@ const serviceErrorNames = new Set([
   'NotFoundError',
   'ValidationError',
   'ConflictError',
+  'ForbiddenError',
   'FederationError',
   'CrmUserNotLinkedError',
 ])

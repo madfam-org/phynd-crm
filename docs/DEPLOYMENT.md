@@ -104,8 +104,12 @@ Signing in at Janua is not enough to use the CRM: the account must be linked to
 a CRM user (`users.external_janua_id`), and that CRM user's `role` is the
 session's only role (`admin`, `manager`, `sales_rep`, `viewer`). Roles in
 Janua's tokens are ignored for authorization. `admin` alone manages users
-(`users.*`) and removes suppressions; `manager` is the highest non-admin role and
-reaches every other procedure. Details: [IDENTITY.md](./IDENTITY.md#staff-roles-come-from-the-crm-user).
+(`users.*`) and removes suppressions. Only `admin` and `manager` set or change
+a lead's owner and decide transfer requests; a `sales_rep` asks for a lead to
+move and an admin or a manager approves or declines (they see pending requests
+on Leads › Waiting longest); a `viewer` does neither. So a person who should
+ask rather than assign holds `sales_rep`: with `manager` they can reassign any
+lead. Details: [IDENTITY.md](./IDENTITY.md#staff-roles-come-from-the-crm-user).
 
 Two ways to grant access:
 

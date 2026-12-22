@@ -46,20 +46,6 @@ vi.mock('@phynd/db', () => ({
   getDb: vi.fn(() => mockDb),
 }))
 
-vi.mock('@phynd/db/schema', () => ({
-  leads: {
-    id: 'leads.id',
-    contactId: 'leads.contactId',
-    source: 'leads.source',
-    unsubscribed: 'leads.unsubscribed',
-  },
-  contacts: { id: 'contacts.id', email: 'contacts.email' },
-}))
-
-vi.mock('drizzle-orm', () => ({
-  eq: vi.fn((column: unknown, value: unknown) => ({ column, value })),
-}))
-
 const mockEmailSend = vi.fn()
 vi.mock('@phynd/services/email', () => ({
   EmailService: vi.fn(() => ({ send: mockEmailSend })),

@@ -1,6 +1,12 @@
+import { createHash } from 'node:crypto'
 import { campaignEmailEvents } from '@phynd/db/schema'
 import { createLogger } from '@phynd/logging'
-import { EmailService, type ServiceContext, SuppressionService } from '@phynd/services'
+import {
+  ConsentService,
+  EmailService,
+  type ServiceContext,
+  SuppressionService,
+} from '@phynd/services'
 import { leadAcknowledgementEmail } from '@phynd/services/email/templates/lead-acknowledgement'
 import { isTestLead } from '@phynd/services/leads/test-lead'
 import { eq } from 'drizzle-orm'
@@ -44,8 +50,18 @@ function staffDay(now: Date): string {
 }
 
 /**
- * Sends the acknowledgement, at most one per contact and day however many
- * forms they send or times the sender retries. Called after the lead is
+ * One acknowledgement per address and day. Keyed by the address, not the
+ * contact, so one person gets one whatever contact the lead is stored under
+ * and however the address is cased. Hashed, so the key itself holds no address.
+ */
+function acknowledgementKey(email: string, now: Date): string {
+  const address = createHash('sha256').update(email.trim().toLowerCase()).digest('hex')
+  return `lead-ack:${address}:${staffDay(now)}`
+}
+
+/**
+ * Sends the acknowledgement, at most one per address and day however many
+ * forms the person sends or times the sender retries. Called after the lead is
  * stored; best effort and never throws, so it cannot fail a webhook.
  *
  * Order matters: the day is claimed in `campaign_email_events` (unique dedup
@@ -74,8 +90,15 @@ export async function acknowledgeLead(
       logger.info(log, 'lead acknowledgement not sent: address is suppressed')
       return
     }
+    // Neither does a person who withdrew their consent to email: the consent
+    // API records that without a suppression entry.
+    const consent = await new ConsentService(ctx).getConsent(input.email, 'email')
+    if (consent?.status === 'revoked') {
+      logger.info(log, 'lead acknowledgement not sent: email consent is revoked')
+      return
+    }
 
-    const dedupKey = `lead-ack:${input.contactId}:${staffDay(input.now ?? new Date())}`
+    const dedupKey = acknowledgementKey(input.email, input.now ?? new Date())
     const [claim] = await ctx.db
       .insert(campaignEmailEvents)
       .values({

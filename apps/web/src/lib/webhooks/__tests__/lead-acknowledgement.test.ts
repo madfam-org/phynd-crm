@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ send: vi.fn(), check: vi.fn() }))
+const mocks = vi.hoisted(() => ({ send: vi.fn(), check: vi.fn(), getConsent: vi.fn() }))
 vi.mock('@phynd/services', () => ({
+  ConsentService: class {
+    getConsent = mocks.getConsent
+  },
   EmailService: class {
     send = mocks.send
   },
@@ -74,6 +77,7 @@ describe('acknowledgeLead', () => {
   beforeEach(() => {
     mocks.send.mockReset().mockResolvedValue({ id: 'msg-1' })
     mocks.check.mockReset().mockResolvedValue({ suppressed: false, entries: [] })
+    mocks.getConsent.mockReset().mockResolvedValue(null)
     vi.stubEnv(LEAD_ACK_SWITCH, 'true')
   })
   afterEach(() => vi.unstubAllEnvs())
@@ -116,6 +120,33 @@ describe('acknowledgeLead', () => {
     mocks.check.mockRejectedValueOnce(new Error('database down'))
     await acknowledgeLead(fakeContext().ctx, LEAD)
     expect(mocks.send).not.toHaveBeenCalled()
+  })
+
+  it('sends nothing to a person who revoked email consent, or when consent cannot be read', async () => {
+    mocks.getConsent.mockResolvedValueOnce({ status: 'revoked' })
+    await acknowledgeLead(fakeContext().ctx, LEAD)
+    mocks.getConsent.mockRejectedValueOnce(new Error('database down'))
+    await acknowledgeLead(fakeContext().ctx, LEAD)
+    expect(mocks.send).not.toHaveBeenCalled()
+    expect(mocks.getConsent).toHaveBeenCalledWith(LEAD.email, 'email')
+
+    // Consent that is pending or granted changes nothing: this is an answer, not marketing.
+    mocks.getConsent.mockResolvedValueOnce({ status: 'pending_double_opt_in' })
+    await acknowledgeLead(fakeContext().ctx, LEAD)
+    expect(mocks.send).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends one per address and day when the person has two contacts', async () => {
+    const { ctx, rows } = fakeContext()
+    await acknowledgeLead(ctx, LEAD)
+    await acknowledgeLead(ctx, {
+      ...LEAD,
+      contactId: 'contact-2',
+      leadId: 'lead-2',
+      email: 'Ana@Empresa-Ficticia.mx',
+    })
+    expect(mocks.send).toHaveBeenCalledTimes(1)
+    expect([...rows.keys()].join()).not.toContain('empresa-ficticia')
   })
 
   it('never throws, and a failed send can be tried again', async () => {

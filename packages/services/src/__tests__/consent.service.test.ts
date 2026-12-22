@@ -76,6 +76,45 @@ describe('ConsentService.capture', () => {
     ).rejects.toBeInstanceOf(ValidationError)
   })
 
+  it('a dated grant or opt-in request older than the withdrawal changes nothing', async () => {
+    const withdrawn = makeConsentRecord({
+      status: 'revoked',
+      revokedAt: new Date('2026-07-02T12:00:00Z'),
+    })
+    for (const action of ['grant', 'request_double_opt_in'] as const) {
+      const ctx = createTestContext()
+      sequenceResults(ctx.mockDb, [[withdrawn]])
+      const result = await new ConsentService(ctx).capture({
+        identifier: 'persona@example.mx',
+        channel: 'email',
+        action,
+        source: 'dhanam_signup_form',
+        occurredAt: new Date('2026-07-02T11:59:00Z'),
+      })
+      expect(result).toEqual({ record: withdrawn })
+      expect(ctx.mockDb.transaction).not.toHaveBeenCalled()
+    }
+  })
+
+  it('a grant given after the withdrawal is applied', async () => {
+    const ctx = createTestContext()
+    sequenceResults(ctx.mockDb, [
+      [makeConsentRecord({ status: 'revoked', revokedAt: new Date('2026-07-02T12:00:00Z') })],
+      [], // contact lookup by email
+      [makeConsentRecord({ status: 'granted' })], // update .returning()
+      [], // audit insert
+    ])
+    const result = await new ConsentService(ctx).capture({
+      identifier: 'persona@example.mx',
+      channel: 'email',
+      action: 'grant',
+      source: 'dhanam_signup_form',
+      occurredAt: new Date('2026-07-02T12:01:00Z'),
+    })
+    expect(result.record.status).toBe('granted')
+    expect(ctx.mockDb.transaction).toHaveBeenCalledTimes(1)
+  })
+
   it('revoke on an existing granted record transitions to revoked', async () => {
     const ctx = createTestContext()
     const existing = makeConsentRecord({ status: 'granted', grantedAt: new Date() })

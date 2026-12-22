@@ -29,6 +29,12 @@ export type CaptureConsentInput = {
   contactId?: string
   actor?: string
   metadata?: Record<string, unknown>
+  /**
+   * When the person acted, as the capture surface states it. With it, a grant
+   * or opt-in request made before the recorded withdrawal and delivered (or
+   * retried) after it changes nothing.
+   */
+  occurredAt?: Date
 }
 
 export type CaptureConsentResult = {
@@ -45,6 +51,13 @@ export type ConsentPermission = {
   suppressionReasons: string[]
   /** True only when consent is granted AND the identifier is not suppressed. */
   permitted: boolean
+}
+
+/** Whether `input` is a grant or opt-in request older than the recorded withdrawal. */
+function precedesWithdrawal(existing: ConsentRecord | null, input: CaptureConsentInput): boolean {
+  if (!existing?.revokedAt || existing.status !== 'revoked') return false
+  if (input.action === 'revoke' || !input.occurredAt) return false
+  return input.occurredAt.getTime() <= existing.revokedAt.getTime()
 }
 
 function issueDoubleOptIn(
@@ -113,7 +126,8 @@ export class ConsentService {
    * Applies a consent transition. Invalid transitions (per the state
    * machine) throw ValidationError. For `request_double_opt_in` the raw
    * confirmation token is returned so the caller can deliver it — only its
-   * hash is persisted.
+   * hash is persisted. A dated grant or opt-in request that precedes the
+   * recorded withdrawal returns the revoked record unchanged, with no token.
    */
   async capture(input: CaptureConsentInput): Promise<CaptureConsentResult> {
     const identifier = normalizeConsentIdentifier(input.identifier)
@@ -128,6 +142,7 @@ export class ConsentService {
     }
 
     const existing = await this.getConsent(identifier, input.channel)
+    if (existing && precedesWithdrawal(existing, input)) return { record: existing }
     const currentStatus = (existing?.status as ConsentStatus | undefined) ?? null
     const newStatus = nextConsentStatus(currentStatus, input.action)
     if (!newStatus) {

@@ -28,6 +28,7 @@ type CapturePayload = {
   contactId?: string
   sendConfirmationEmail: boolean
   metadata?: Record<string, unknown>
+  occurredAt?: Date
 }
 
 // Attribution join key threaded fortuna signal -> phynd campaign -> consent ->
@@ -78,6 +79,11 @@ function parseCapturePayload(
   if (!identifier) {
     return { ok: false, error: 'Missing email/phone identifier' }
   }
+  const occurredAt =
+    payload.occurred_at === undefined ? undefined : new Date(String(payload.occurred_at))
+  if (occurredAt && Number.isNaN(occurredAt.getTime())) {
+    return { ok: false, error: 'Invalid occurred_at' }
+  }
 
   const callerMetadata = (payload.metadata as Record<string, unknown> | undefined) ?? undefined
   const attribution = buildAttributionMetadata(payload)
@@ -97,6 +103,7 @@ function parseCapturePayload(
       contactId: (payload.contact_id as string | undefined) ?? undefined,
       sendConfirmationEmail: payload.send_confirmation_email !== false,
       metadata,
+      occurredAt,
     },
   }
 }
@@ -139,6 +146,8 @@ async function maybeSendConfirmationEmail(
 //     contact_id?: string,
 //     send_confirmation_email?: boolean,  // default true (email channel)
 //     metadata?: object,
+//     occurred_at?: string,      // ISO 8601: when the person acted. A grant or opt-in
+//                                // request older than a recorded withdrawal is ignored
 //     // Attribution (RFC 0035 P4) — forwarded from the landing querystring.
 //     // Persisted into consent_records.metadata; never gates the send.
 //     utm_source?: string,
@@ -188,6 +197,7 @@ export async function POST(req: Request) {
       contactId: input.contactId,
       actor: `service:${input.source}`,
       metadata: input.metadata,
+      occurredAt: input.occurredAt,
     })
 
     const confirmationEmailSent = await maybeSendConfirmationEmail(input, result)

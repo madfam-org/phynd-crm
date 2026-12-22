@@ -76,7 +76,8 @@ Request body:
   "evidence": "Checkbox 'Acepto recibir…' checked at /signup; IP 203.0.113.7",
   "contact_id": "<phynd contact uuid>",   // optional
   "send_confirmation_email": true,         // optional, default true (email channel)
-  "metadata": { "locale": "es-MX" }       // optional
+  "metadata": { "locale": "es-MX" },      // optional
+  "occurred_at": "2026-07-06T18:00:00Z"   // optional but recommended: when the person acted
 }
 ```
 
@@ -93,6 +94,11 @@ Notes:
   (`422`) — never downgrade a grant.
 - `confirm_double_opt_in` is not accepted here; confirmation happens via
   the emailed link only.
+- Send `occurred_at` (ISO 8601): when the person acted. Keep it unchanged on a
+  retry, so a retry delivered late is recognized as the earlier act. A `grant`
+  or `request_double_opt_in` that happened at or before the recorded
+  withdrawal changes nothing: the answer is `200` with status `revoked`, no
+  token and no email. A value that is not a date is `400`.
 
 Response `200`:
 

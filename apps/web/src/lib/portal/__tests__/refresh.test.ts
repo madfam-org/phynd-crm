@@ -13,7 +13,11 @@ import {
 // Runs the middleware itself: what the page behind it reads and what the
 // browser keeps are the two halves of extending a session.
 
-const { jar } = vi.hoisted(() => ({ jar: new Map<string, string>() }))
+// Auth.js reads AUTH_SECRET when the middleware is imported.
+const { jar } = vi.hoisted(() => {
+  process.env.AUTH_SECRET = 'portal-session-test-secret-0123456789'
+  return { jar: new Map<string, string>() }
+})
 
 vi.mock('next/headers', () => ({
   headers: async () => new Headers(),
@@ -133,7 +137,6 @@ describe('portal session refresh', () => {
     jar.clear()
     exchanges = []
     process.env.JANUA_API_URL = ISSUER
-    process.env.AUTH_SECRET = 'portal-session-test-secret-0123456789'
     __resetJwksCacheForTesting()
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.spyOn(global, 'fetch').mockImplementation(async (input, init) => {

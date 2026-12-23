@@ -110,7 +110,27 @@ sequenceDiagram
   Phynd->>Janua: POST /api/v1/auth/magic-link/verify
   Phynd->>Phynd: Require a verified address of a portal contact
   Phynd->>Client: Set sealed portal cookie → /portal/{engagementId}
+  Client->>Phynd: Any /portal/{engagementId} request, session at least 5 min old
+  Phynd->>Janua: POST /api/v1/auth/refresh
+  Phynd->>Client: Extended session cookie, with the page
 ```
+
+## How long a session lasts
+
+A session lasts 14 minutes from when it was opened or last extended. A request under
+`/portal/{engagementId}` extends it once it is 5 minutes old, so a client who does something at
+least every 9 minutes stays in. After that the client needs a new link.
+The new access token must name the same subject and address as the session, and must not say the
+address is unverified.
+
+| Janua's answer | What happens |
+|---|---|
+| New tokens | The session is extended |
+| 401 (signed out, revoked or expired there) | The session finishes the time it has left, then ends |
+| 429, 5xx or no answer in 5 seconds | Nothing changes; the next request tries again |
+
+Extensions that did not happen are logged by the web pod as `portal session refresh: …`
+(`service: web:portal-refresh`), with the reason and never the token or the address.
 
 ## If a client reports «Su correo todavía no está confirmado»
 

@@ -36,7 +36,7 @@ export function remoteJwksFor(url: URL): ReturnType<typeof createRemoteJWKSet> {
 export const PORTAL_TOKEN_AUDIENCES = ['phynd-crm-api', 'janua.dev']
 
 /** Janua's base URL, which is also the `iss` of every token it signs. */
-function januaIssuer(): string {
+export function januaIssuer(): string {
   const base = process.env.JANUA_API_URL
   if (!base) {
     throw new Error('JANUA_API_URL not configured for JWKS verification')

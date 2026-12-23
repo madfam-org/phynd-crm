@@ -30,16 +30,18 @@ export function remoteJwksFor(url: URL): ReturnType<typeof createRemoteJWKSet> {
   return set
 }
 
-function getJwksUrl(): URL {
+// The audiences of this app's client in Janua, which portal session tokens
+// carry. Keep this list in step with that client's registration: change it here
+// first, then in Janua.
+export const PORTAL_TOKEN_AUDIENCES = ['phynd-crm-api', 'janua.dev']
+
+/** Janua's base URL, which is also the `iss` of every token it signs. */
+function januaIssuer(): string {
   const base = process.env.JANUA_API_URL
   if (!base) {
     throw new Error('JANUA_API_URL not configured for JWKS verification')
   }
-  return new URL('/.well-known/jwks.json', base.replace(/\/$/, ''))
-}
-
-function getJwks() {
-  return remoteJwksFor(getJwksUrl())
+  return base.replace(/\/$/, '')
 }
 
 export interface VerifiedJanuaClaims extends JWTPayload {
@@ -50,15 +52,15 @@ export interface VerifiedJanuaClaims extends JWTPayload {
   scopes?: string[]
 }
 
-// Verifies the RS256 signature + the standard claims (exp, iat). Does
-// NOT enforce audience/issuer explicitly here — Janua sets `iss` to the
-// issuer URL, which we compare to JANUA_API_URL. Returns the verified
-// claims or throws.
+// Verifies the RS256 signature, the expiry, the issuer (JANUA_API_URL) and the
+// audience (PORTAL_TOKEN_AUDIENCES). Returns the verified claims or throws.
 export async function verifyJanuaAccessToken(token: string): Promise<VerifiedJanuaClaims> {
-  const issuer = process.env.JANUA_API_URL?.replace(/\/$/, '')
-  const { payload } = await jwtVerify(token, getJwks(), {
+  const issuer = januaIssuer()
+  const jwks = remoteJwksFor(new URL('/.well-known/jwks.json', issuer))
+  const { payload } = await jwtVerify(token, jwks, {
     algorithms: ['RS256'],
-    ...(issuer ? { issuer } : {}),
+    issuer,
+    audience: PORTAL_TOKEN_AUDIENCES,
   })
   if (typeof payload.sub !== 'string' || payload.sub.length === 0) {
     throw new Error('Janua token missing sub claim')

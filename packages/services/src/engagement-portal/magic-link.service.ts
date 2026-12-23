@@ -39,7 +39,7 @@ interface PortalSession {
 //   3. Client clicks; PhyndCRM /portal/verify calls verifyPortalLink()
 //      which exchanges the token with Janua, receives an RS256 JWT,
 //      and seals it into a httpOnly cookie scoped to the portal.
-//   4. Portal page reads the cookie, validates via JWKS, confirms the
+//   4. Portal page opens the cookie, validates via JWKS, confirms the
 //      session email belongs to a portal-enabled contact of the engagement
 //      (its primary contact or an engagement_contacts row with
 //      portal_access = true; see portal-access.ts), renders.
@@ -111,6 +111,7 @@ export class EngagementPortalMagicLinkService {
     if (!email || !januaUserId) {
       throw new ServiceError('Janua refresh response missing user identity', 'JANUA_ERROR', 502)
     }
+    assertVerifiedEmail(data.user)
 
     return {
       accessToken,
@@ -239,6 +240,7 @@ export class EngagementPortalMagicLinkService {
     }
 
     const data = (await resp.json()) as JanuaMagicLinkVerifyResponse
+    assertVerifiedEmail(data.user)
 
     const verifiedEmail = data.user?.email?.toLowerCase().trim()
     const access = verifiedEmail
@@ -267,6 +269,17 @@ export class EngagementPortalMagicLinkService {
       email: verifiedEmail,
       januaUserId: data.user.id,
     }
+  }
+}
+
+// A portal session is only opened for an address Janua reports as verified.
+function assertVerifiedEmail(user: JanuaMagicLinkVerifyResponse['user'] | undefined): void {
+  if (user?.email_verified !== true) {
+    throw new ServiceError(
+      'Portal session requires a verified email address',
+      'EMAIL_NOT_VERIFIED',
+      403,
+    )
   }
 }
 

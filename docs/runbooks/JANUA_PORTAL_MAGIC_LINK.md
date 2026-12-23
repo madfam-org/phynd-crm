@@ -1,6 +1,6 @@
 # Janua portal magic-link redirect URIs
 
-> Last updated: 2026-06-22  
+> Last updated: 2026-12-23  
 > Related: [`verify-janua-oidc-checklist.mjs`](../../scripts/verify-janua-oidc-checklist.mjs), [`DOMAIN_ROUTING_POLICY_2026-05-15.md`](../DOMAIN_ROUTING_POLICY_2026-05-15.md)
 
 ## Why this matters
@@ -71,7 +71,13 @@ image digest** — `:main` currently crashes (SQLAlchemy `metadata` reserved nam
 | Var | Production value |
 |---|---|
 | `PORTAL_BASE_URL` | `https://crm.madfam.io` |
-| `JANUA_API_URL` | `https://auth.madfam.io` |
+| `JANUA_API_URL` | `https://auth.madfam.io` (also the issuer the portal expects in a token) |
+| `AUTH_SECRET` | From `phynd-crm-secrets`; the portal session cookie is sealed with a key derived from it |
+
+The portal accepts access tokens for the audiences of PhyndCRM's own Janua client, listed in
+`PORTAL_TOKEN_AUDIENCES` (`apps/web/src/lib/portal/jwks.ts`). Before changing that client's
+audience in Janua, add the new value there and deploy it. Rotating `AUTH_SECRET` ends open portal
+sessions; clients then need a new link.
 
 Kubernetes: `phynd-crm-pilot-overlay` secret in namespace `phynd-crm`. Template: [`infra/k8s/production/pilot-overlay-template.yaml`](../../infra/k8s/production/pilot-overlay-template.yaml).
 
@@ -102,7 +108,8 @@ sequenceDiagram
   Janua->>Client: Email with magic link
   Client->>Phynd: GET crm.madfam.io/portal/verify?engagement=&token=
   Phynd->>Janua: POST /api/v1/auth/magic-link/verify
-  Phynd->>Client: Set portal cookie → /portal/{engagementId}
+  Phynd->>Phynd: Require a verified address of a portal contact
+  Phynd->>Client: Set sealed portal cookie → /portal/{engagementId}
 ```
 
 ## Acceptance

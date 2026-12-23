@@ -112,6 +112,12 @@ sequenceDiagram
   Phynd->>Client: Set sealed portal cookie → /portal/{engagementId}
 ```
 
+## If a client reports «Su correo todavía no está confirmado»
+
+The portal opens for an address that is verified in Janua. Accounts created by a portal link are
+verified from the start; an account the client already had may not be. Have the address verified in
+Janua, then send a new portal link (each link works once).
+
 ## Acceptance
 
 - [ ] `verify-client-lifecycle-env --from-k8s production` reports `PORTAL_BASE_URL` = `https://crm.madfam.io`

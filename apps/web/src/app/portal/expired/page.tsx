@@ -12,6 +12,7 @@ const REASON_COPY: Record<string, string> = {
   JANUA_ERROR: 'No pudimos verificar el enlace. Quizá ya venció; solicite uno nuevo.',
   AUTHZ_MISMATCH:
     'Este enlace no corresponde al proyecto que intenta abrir. Use el enlace más reciente que le enviamos.',
+  EMAIL_NOT_VERIFIED: 'Su correo todavía no está confirmado, por eso no pudimos abrir el proyecto.',
   invalid: 'Este enlace no es válido o ya se usó. Solicite uno nuevo.',
 }
 

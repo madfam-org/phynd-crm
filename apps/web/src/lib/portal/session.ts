@@ -1,12 +1,16 @@
+import { createLogger } from '@phynd/logging'
+import { decode, encode } from 'next-auth/jwt'
 import { cookies } from 'next/headers'
 import { verifyJanuaAccessToken } from './jwks'
+
+const logger = createLogger('web:portal-session')
 
 // External-client portal session. Distinct from the Auth.js v5 staff
 // session — lives in its own cookie so a client loading /portal/*
 // never shares state with a staff user who happens to hit the same
-// browser. The access token inside the cookie is Janua-signed (RS256);
-// on every read we verify it against Janua's published JWKS so a
-// replayed cookie after a key rotation fails hard.
+// browser. The cookie is sealed by the server (see `sealSession`), and the
+// Janua access token inside it (RS256) is verified against Janua's published
+// JWKS on every read, so a cookie kept past a key rotation fails hard.
 
 export const PORTAL_COOKIE = 'phynd-portal-session'
 export const PORTAL_REFRESH_COOKIE = 'phynd-portal-refresh'
@@ -26,12 +30,57 @@ export interface PortalSessionPayload {
   expiresAt: number
 }
 
+function sealingSecret(): string {
+  const secret = process.env.AUTH_SECRET
+  if (!secret) throw new Error('AUTH_SECRET not configured for the portal session')
+  return secret
+}
+
+// The session is sealed with Auth.js's own JWE helpers (authenticated
+// encryption, key derived from AUTH_SECRET). The derivation is salted with the
+// cookie name, so the portal cookie and the staff session cookie never open
+// with each other's key. The seal carries its own expiry, equal to the
+// cookie's lifetime.
+async function sealSession(payload: PortalSessionPayload): Promise<string> {
+  return encode({
+    token: { ...payload },
+    secret: sealingSecret(),
+    salt: PORTAL_COOKIE,
+    maxAge: PORTAL_COOKIE_MAX_AGE_S,
+  })
+}
+
+async function openSession(sealed: string): Promise<PortalSessionPayload | null> {
+  const opened = await decode<Partial<Record<keyof PortalSessionPayload, unknown>>>({
+    token: sealed,
+    secret: sealingSecret(),
+    salt: PORTAL_COOKIE,
+  })
+  if (!opened) return null
+  const { engagementId, email, januaUserId, accessToken, expiresAt } = opened
+  if (
+    !isFilled(engagementId) ||
+    !isFilled(email) ||
+    !isFilled(januaUserId) ||
+    !isFilled(accessToken) ||
+    typeof expiresAt !== 'number'
+  ) {
+    return null
+  }
+  return { engagementId, email, januaUserId, accessToken, expiresAt }
+}
+
+function isFilled(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0
+}
+
 export async function setPortalSession(
   payload: PortalSessionPayload,
   refreshToken?: string,
 ): Promise<void> {
+  const sealed = await sealSession(payload)
   const jar = await cookies()
-  jar.set(PORTAL_COOKIE, JSON.stringify(payload), {
+  jar.set(PORTAL_COOKIE, sealed, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
@@ -55,26 +104,18 @@ export async function readPortalRefreshToken(): Promise<string | null> {
   return jar.get(PORTAL_REFRESH_COOKIE)?.value ?? null
 }
 
-// Fast read — cookie shape + expiry only. Does NOT verify the Janua
-// JWT signature. Use for non-security decisions (e.g. logging, optimistic
-// routing). For any access-granting decision, call `readAndVerifyPortalSession`.
+// Fast read — opens the sealed cookie and checks its expiry. Does NOT verify
+// the Janua JWT inside it. Use for non-security decisions (e.g. logging,
+// optimistic routing). For any access-granting decision, call
+// `readAndVerifyPortalSession`.
 export async function readPortalSession(): Promise<PortalSessionPayload | null> {
   const jar = await cookies()
   const raw = jar.get(PORTAL_COOKIE)?.value
   if (!raw) return null
   try {
-    const parsed = JSON.parse(raw) as Partial<PortalSessionPayload>
-    if (
-      !parsed.engagementId ||
-      !parsed.email ||
-      !parsed.januaUserId ||
-      !parsed.accessToken ||
-      !parsed.expiresAt
-    ) {
-      return null
-    }
-    if (parsed.expiresAt < Date.now()) return null
-    return parsed as PortalSessionPayload
+    const session = await openSession(raw)
+    if (!session || session.expiresAt < Date.now()) return null
+    return session
   } catch {
     return null
   }
@@ -88,11 +129,9 @@ export function portalSessionNeedsRefresh(
   return session.expiresAt - Date.now() <= windowMs
 }
 
-// Access-gating read. Validates the cookie shape + expiry AND the
-// RS256 signature of the Janua access token against Janua's JWKS, AND
-// confirms the token's `sub` matches the stored januaUserId (prevents
-// a cookie-body swap where the attacker edited the JSON but the signed
-// JWT belongs to someone else). Returns null on any verification
+// Access-gating read. Opens the sealed cookie, then verifies the Janua access
+// token inside it (signature, issuer, audience, expiry) and that the token
+// names the same subject and address as the session. Returns null on any
 // failure — callers should redirect to /portal/expired.
 export async function readAndVerifyPortalSession(): Promise<PortalSessionPayload | null> {
   const shallow = await readPortalSession()
@@ -107,7 +146,11 @@ export async function readAndVerifyPortalSession(): Promise<PortalSessionPayload
       return null
     }
     return shallow
-  } catch {
+  } catch (err) {
+    // The seal opened, so this is our own session with a token Janua's keys or
+    // our issuer/audience pin refused. Log which check, never the claims.
+    const { code, claim } = err as { code?: string; claim?: string }
+    logger.warn({ code, claim }, 'portal session token refused')
     return null
   }
 }

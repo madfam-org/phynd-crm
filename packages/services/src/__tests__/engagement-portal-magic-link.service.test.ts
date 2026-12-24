@@ -220,6 +220,28 @@ describe('EngagementPortalMagicLinkService', () => {
       )
     })
 
+    it.each([
+      ['false', { email_verified: false }],
+      ['missing', {}],
+      ['not a boolean', { email_verified: 'true' }],
+    ])('requires a verified address: email_verified %s', async (_label, flag) => {
+      const ctx = createTestContext([makeEngagementRow({ contactEmail: 'client@example.com' })])
+      fetchSpy.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => '',
+        json: async () =>
+          makeJanuaVerifyResponse({
+            user: { id: 'usr-janua-001', email: 'client@example.com', ...flag },
+          }),
+      } as unknown as Response)
+
+      const service = new EngagementPortalMagicLinkService(ctx)
+      await expect(
+        service.verifyPortalLink({ token: 'x'.repeat(40), engagementId: 'eng-1' }),
+      ).rejects.toMatchObject({ code: 'EMAIL_NOT_VERIFIED', statusCode: 403 })
+    })
+
     it('maps Janua 400 (expired/invalid magic link) to a 401 ServiceError', async () => {
       const ctx = createTestContext([makeEngagementRow()])
       fetchSpy.mockResolvedValueOnce({
@@ -285,6 +307,23 @@ describe('EngagementPortalMagicLinkService', () => {
       expect(session.accessToken).toBe('access-refreshed')
       expect(session.refreshToken).toBe('refresh-rotated')
       expect(session.email).toBe('tablaco@example.com')
+    })
+
+    it('requires a verified address', async () => {
+      const ctx = createTestContext([])
+      fetchSpy.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () =>
+          makeJanuaVerifyResponse({
+            user: { id: 'usr-janua-001', email: 'client@example.com', email_verified: false },
+          }),
+      } as unknown as Response)
+
+      const service = new EngagementPortalMagicLinkService(ctx)
+      await expect(service.refreshPortalSession('refresh-xyz-long-enough')).rejects.toMatchObject({
+        code: 'EMAIL_NOT_VERIFIED',
+      })
     })
   })
 })

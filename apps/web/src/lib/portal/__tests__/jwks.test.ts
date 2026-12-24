@@ -1,6 +1,6 @@
 import { SignJWT, exportJWK, generateKeyPair, importJWK } from 'jose'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { __resetJwksCacheForTesting, verifyJanuaAccessToken } from '../jwks'
+import { PORTAL_TOKEN_AUDIENCES, __resetJwksCacheForTesting, verifyJanuaAccessToken } from '../jwks'
 
 // jose v6 dropped the KeyLike type export; the unified runtime type is
 // CryptoKey | Uint8Array. We accept `unknown` here and hand it to sign()
@@ -15,12 +15,13 @@ async function mintToken(
     sub?: string
     email?: string
     iss?: string
+    aud?: string | null
     exp?: number
     alg?: string
   } = {},
 ): Promise<string> {
   const now = Math.floor(Date.now() / 1000)
-  return new SignJWT({
+  const jwt = new SignJWT({
     email: overrides.email ?? 'tablaco@example.com',
     email_verified: true,
   })
@@ -29,7 +30,8 @@ async function mintToken(
     .setSubject(overrides.sub ?? 'usr-janua-001')
     .setIssuedAt(now)
     .setExpirationTime(overrides.exp ?? now + 900)
-    .sign(signingKey)
+  if (overrides.aud !== null) jwt.setAudience(overrides.aud ?? 'phynd-crm-api')
+  return jwt.sign(signingKey)
 }
 
 // Generate a RSA keypair once and stand up a mock JWKS endpoint by
@@ -87,11 +89,29 @@ describe('verifyJanuaAccessToken', () => {
     await expect(verifyJanuaAccessToken(token)).rejects.toThrow()
   })
 
+  it('accepts exactly the audiences registered for this app', async () => {
+    expect(PORTAL_TOKEN_AUDIENCES).toEqual(['phynd-crm-api', 'janua.dev'])
+    for (const aud of PORTAL_TOKEN_AUDIENCES) {
+      const claims = await verifyJanuaAccessToken(await mintToken(privateKey, { aud }))
+      expect(claims.sub).toBe('usr-janua-001')
+    }
+  })
+
+  it.each([
+    ['another audience', 'another-app'],
+    ['the machine audience', 'phynd-crm'],
+    ['no audience', null],
+  ])('requires a registered audience: %s', async (_label, aud) => {
+    const token = await mintToken(privateKey, { aud })
+    await expect(verifyJanuaAccessToken(token)).rejects.toThrow(/aud/)
+  })
+
   it('rejects tokens missing sub', async () => {
     const now = Math.floor(Date.now() / 1000)
     const token = await new SignJWT({ email: 'x@y.z' })
       .setProtectedHeader({ alg: 'RS256', kid: 'test-kid' })
       .setIssuer(ISSUER)
+      .setAudience('phynd-crm-api')
       .setIssuedAt(now)
       .setExpirationTime(now + 900)
       .sign(privateKey)
@@ -106,6 +126,7 @@ describe('verifyJanuaAccessToken', () => {
     const token = await new SignJWT({ sub: 'usr', email: 'x@y.z' })
       .setProtectedHeader({ alg: 'HS256', kid: 'test-kid' })
       .setIssuer(ISSUER)
+      .setAudience('phynd-crm-api')
       .setIssuedAt(Math.floor(Date.now() / 1000))
       .setExpirationTime(Math.floor(Date.now() / 1000) + 900)
       .sign(hsKey)

@@ -30,7 +30,7 @@ export const engagementsRouter = router({
   list: protectedProcedure.input(paginationInput).query(({ ctx, input }) => {
     const { contactId, status, ...pagination } = input ?? {}
     const service = new EngagementsService(ctx)
-    return service.list(pagination, {
+    return service.listWithNames(pagination, {
       ...(contactId ? { contactId } : {}),
       ...(status ? { status } : {}),
     })

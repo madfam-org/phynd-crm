@@ -10,33 +10,26 @@ export default async function DashboardPage() {
   const caller = await getServerCaller()
   const demoSessionId = isDemoSession(await cookies())
   const [
-    contacts,
-    leads,
-    opportunities,
+    totals,
     conversions,
     revenueByStatus,
     activities,
-    weighted,
-    quotesData,
-    ordersData,
+    openDeals,
+    quotesByStatus,
+    ordersByStatus,
     demoDataDegraded,
   ] = await loadDashboardData(caller, !!demoSessionId)
 
-  type OpportunityRow = Awaited<ReturnType<typeof caller.opportunities.list>>['items'][number]
-  type QuoteRow = Awaited<ReturnType<typeof caller.quotes.list>>['items'][number]
-  type OrderRow = Awaited<ReturnType<typeof caller.orders.list>>['items'][number]
   type ActivityRow = Awaited<ReturnType<typeof caller.activities.list>>['items'][number]
 
-  const openOpps = opportunities.items.filter((o: OpportunityRow) => o.status === 'open')
-  const pipelineValue = openOpps.reduce(
-    (sum: number, o: OpportunityRow) => sum + Number(o.value ?? 0),
-    0,
+  // Counted in the database: a list returns one page, so its length is not a total.
+  const openQuotes = countByStatus(
+    quotesByStatus,
+    (status) => status === 'draft' || status === 'sent',
   )
-  const openQuotes = quotesData.items.filter(
-    (q: QuoteRow) => q.status === 'draft' || q.status === 'sent',
-  )
-  const activeOrders = ordersData.items.filter(
-    (o: OrderRow) => o.status !== 'fulfilled' && o.status !== 'cancelled',
+  const activeOrders = countByStatus(
+    ordersByStatus,
+    (status) => status !== 'fulfilled' && status !== 'cancelled',
   )
 
   return (
@@ -54,33 +47,29 @@ export default async function DashboardPage() {
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <DashboardCard
           title="Contacts"
-          value={String(contacts.items.length)}
+          value={String(totals.contacts)}
           description="Total contacts"
         />
-        <DashboardCard
-          title="Leads"
-          value={String(leads.items.length)}
-          description="Active leads"
-        />
+        <DashboardCard title="Leads" value={String(totals.leads)} description="Total leads" />
         <DashboardCard
           title="Opportunities"
-          value={String(openOpps.length)}
+          value={String(openDeals.count)}
           description="Open deals"
         />
         <DashboardCard
           title="Pipeline Value"
-          value={`$${pipelineValue.toLocaleString()}`}
-          description={`Weighted: $${weighted.weightedValue.toLocaleString()}`}
+          value={`$${openDeals.rawValue.toLocaleString()}`}
+          description={`Weighted: $${openDeals.weightedValue.toLocaleString()}`}
         />
         <DashboardCard
           title="Open Quotes"
-          value={String(openQuotes.length)}
-          description={`${quotesData.items.length} total quotes`}
+          value={String(openQuotes)}
+          description={`${countByStatus(quotesByStatus)} total quotes`}
         />
         <DashboardCard
           title="Active Orders"
-          value={String(activeOrders.length)}
-          description={`${ordersData.items.length} total orders`}
+          value={String(activeOrders)}
+          description={`${countByStatus(ordersByStatus)} total orders`}
         />
       </div>
 
@@ -133,15 +122,13 @@ async function loadDashboardData(
 ) {
   try {
     const result = await Promise.all([
-      caller.contacts.list(),
-      caller.leads.list(),
-      caller.opportunities.list(),
+      caller.analytics.recordTotals(),
       caller.analytics.conversionMetrics(),
       caller.analytics.revenueByStatus(),
       caller.activities.list({ limit: 5 }),
       caller.analytics.weightedPipelineValue(),
-      caller.quotes.list(),
-      caller.orders.list(),
+      caller.analytics.quoteFunnel(),
+      caller.analytics.orderFunnel(),
     ])
     return [...result, false] as const
   } catch (error) {
@@ -149,18 +136,23 @@ async function loadDashboardData(
     console.error('Demo dashboard data failed to load', error)
     const emptyRevenueByStatus: Awaited<ReturnType<typeof caller.analytics.revenueByStatus>> = []
     return [
-      { items: [] },
-      { items: [] },
-      { items: [] },
+      { contacts: 0, leads: 0 },
       { visitorToLead: 0, leadToOpportunity: 0, opportunityToWon: 0 },
       emptyRevenueByStatus,
       { items: [] },
-      { weightedValue: 0 },
-      { items: [] },
-      { items: [] },
+      { weightedValue: 0, rawValue: 0, count: 0 },
+      [],
+      [],
       true,
     ] as const
   }
+}
+
+function countByStatus(
+  rows: readonly { status: string; count: number }[],
+  include: (status: string) => boolean = () => true,
+) {
+  return rows.reduce((sum, row) => (include(row.status) ? sum + row.count : sum), 0)
 }
 
 function DashboardCard({

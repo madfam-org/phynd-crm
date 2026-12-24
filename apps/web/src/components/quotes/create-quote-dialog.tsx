@@ -1,5 +1,6 @@
 'use client'
 
+import { ContactPicker, type PickedContact } from '@/components/contacts/contact-picker'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -19,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { LIST_PAGE_SIZE } from '@/lib/list-page-size'
 import { trpc } from '@/lib/trpc/client'
 import type { AppRouter } from '@phynd/api'
 import type { inferRouterOutputs } from '@trpc/server'
@@ -28,9 +30,7 @@ import { NO_LINK, optionalQuoteLink } from './optional-quote-link'
 
 type RouterOutputs = inferRouterOutputs<AppRouter>
 type OpportunitiesListOutput = RouterOutputs['opportunities']['list']
-type ContactsListOutput = RouterOutputs['contacts']['list']
 type OpportunityOption = OpportunitiesListOutput['items'][number]
-type ContactOption = ContactsListOutput['items'][number]
 
 export function CreateQuoteDialog() {
   const [open, setOpen] = useState(false)
@@ -39,18 +39,14 @@ export function CreateQuoteDialog() {
   const [currency, setCurrency] = useState('USD')
   const [validUntil, setValidUntil] = useState('')
   const [opportunityId, setOpportunityId] = useState('')
-  const [contactId, setContactId] = useState('')
+  const [contact, setContact] = useState<PickedContact | null>(null)
 
   const opportunitiesRouter = trpc.opportunities as NonNullable<typeof trpc.opportunities>
-  const contactsRouter = trpc.contacts as NonNullable<typeof trpc.contacts>
   const quotesRouter = trpc.quotes as NonNullable<typeof trpc.quotes>
   const listOpportunities = opportunitiesRouter.list as NonNullable<typeof opportunitiesRouter.list>
-  const listContacts = contactsRouter.list as NonNullable<typeof contactsRouter.list>
   const createQuote = quotesRouter.create as NonNullable<typeof quotesRouter.create>
-  const { data: opportunitiesData } = listOpportunities.useQuery()
-  const { data: contactsData } = listContacts.useQuery()
+  const { data: opportunitiesData } = listOpportunities.useQuery({ limit: LIST_PAGE_SIZE })
   const opportunities = (opportunitiesData as OpportunitiesListOutput | undefined)?.items ?? []
-  const contacts = (contactsData as ContactsListOutput | undefined)?.items ?? []
 
   const utils = trpc.useUtils()
   const quotesUtils = utils.quotes as NonNullable<typeof utils.quotes>
@@ -70,7 +66,7 @@ export function CreateQuoteDialog() {
     setCurrency('USD')
     setValidUntil('')
     setOpportunityId('')
-    setContactId('')
+    setContact(null)
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -81,7 +77,7 @@ export function CreateQuoteDialog() {
       currency: currency || undefined,
       validUntil: validUntil ? new Date(validUntil) : undefined,
       opportunityId: opportunityId || undefined,
-      contactId: contactId || undefined,
+      contactId: contact?.id,
     })
   }
 
@@ -157,22 +153,7 @@ export function CreateQuoteDialog() {
             </div>
             <div className="grid gap-2">
               <Label htmlFor="quote-contact">Contact</Label>
-              <Select
-                value={contactId}
-                onValueChange={(value) => setContactId(optionalQuoteLink(value))}
-              >
-                <SelectTrigger id="quote-contact">
-                  <SelectValue placeholder="Select contact" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NO_LINK}>None</SelectItem>
-                  {contacts.map((c: ContactOption) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <ContactPicker id="quote-contact" value={contact} onChange={setContact} side="top" />
             </div>
           </div>
           <DialogFooter>

@@ -29,6 +29,16 @@ test.describe('Pipeline Kanban Board', () => {
     expect(await stageHeadings.count()).toBeGreaterThan(0)
   })
 
+  test('the board stays when AI suggestions are switched off', async ({ page }) => {
+    const suggestions = page.waitForResponse((r) => r.url().includes('aiKanban.listPending'))
+    await page.goto('/pipeline')
+    expect((await suggestions).status()).toBe(412)
+    // Long enough for the page to render the answer.
+    await page.waitForLoadState('networkidle')
+    await expect(page.locator('h3.text-sm.font-semibold').first()).toBeVisible()
+    await expect(page.getByText('Something went wrong')).toHaveCount(0)
+  })
+
   test('stage columns show card count badges', async ({ page }) => {
     // Requires: authenticated session + default pipeline with stages seeded
     await page.goto('/pipeline')

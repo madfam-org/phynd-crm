@@ -21,9 +21,6 @@ export function AiKanbanReviewPanel({ pipelineId }: AiKanbanReviewPanelProps) {
     refetch,
   } = listPending.useQuery({ pipelineId }, { retry: false })
 
-  if (error?.message.includes('aiKanban')) {
-    return null
-  }
   const approveMutation = approve.useMutation({
     onSuccess: () => {
       toast.success('Suggestion applied')
@@ -39,7 +36,9 @@ export function AiKanbanReviewPanel({ pipelineId }: AiKanbanReviewPanelProps) {
     onError: (error) => toast.error(error.message),
   })
 
-  if (suggestions.length === 0) {
+  // After every hook: a return above one of them breaks the whole pipeline page
+  // when the request fails, which it always does while the feature is off.
+  if (error?.message.includes('aiKanban') || suggestions.length === 0) {
     return null
   }
 

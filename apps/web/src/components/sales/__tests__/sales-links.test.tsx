@@ -61,7 +61,9 @@ describe('optional sales links', () => {
     expect(editableLink(null, undefined, options).update).toBeUndefined()
   })
   it('renders order and contact-scoped engagement creation with empty option lists', () => {
-    expect(renderToStaticMarkup(<CreateOrderDialog />).match(/>None</g)).toHaveLength(3)
+    const order = renderToStaticMarkup(<CreateOrderDialog />)
+    expect(order.match(/>None</g)).toHaveLength(2)
+    expect(order).toMatch(/<input[^>]*id="order-contact"[^>]*role="combobox"/)
     expect(renderToStaticMarkup(<CreateEngagementDialog contactId={id} />)).toContain('None')
   })
   it.each([null, other])(

@@ -10,6 +10,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { ListLimitNote } from '@/components/ui/list-limit-note'
+import { LIST_PAGE_SIZE } from '@/lib/list-page-size'
 import { trpc } from '@/lib/trpc/client'
 import type { AppRouter } from '@phynd/api'
 import type { inferRouterOutputs } from '@trpc/server'
@@ -74,7 +76,10 @@ export function ActivitiesDataTable({ initialData }: ActivitiesDataTableProps) {
   const completeActivity = activitiesRouter.complete as NonNullable<
     typeof activitiesRouter.complete
   >
-  const { data } = listActivities.useQuery({}, { initialData, refetchInterval: 60_000 })
+  const { data } = listActivities.useQuery(
+    { limit: LIST_PAGE_SIZE },
+    { initialData, refetchInterval: 60_000 },
+  )
   const activities = (data as ActivitiesListOutput | undefined)?.items ?? []
 
   const [editActivity, setEditActivity] = useState<ActivityRow | null>(null)
@@ -173,6 +178,7 @@ export function ActivitiesDataTable({ initialData }: ActivitiesDataTableProps) {
         <CreateActivityDialog />
       </div>
       <DataTable columns={columns} data={activities} getRowKey={(row) => row.id} />
+      <ListLimitNote page={data as ActivitiesListOutput | undefined} noun="activities" />
       {editActivity && (
         <EditActivityDialog
           activity={editActivity}

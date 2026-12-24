@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { ListLimitNote } from '@/components/ui/list-limit-note'
 import {
   Select,
   SelectContent,
@@ -29,6 +30,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { LIST_PAGE_SIZE } from '@/lib/list-page-size'
 import { trpc } from '@/lib/trpc/client'
 import type { AppRouter } from '@phynd/api'
 import type { inferRouterOutputs } from '@trpc/server'
@@ -55,10 +57,13 @@ export function OffersDataTable({ initialData }: OffersDataTableProps) {
   const offersRouter = trpc.offers as NonNullable<typeof trpc.offers>
   const listOffers = offersRouter.list as NonNullable<typeof offersRouter.list>
   const createOffer = offersRouter.create as NonNullable<typeof offersRouter.create>
-  const { data: offersData } = listOffers.useQuery(undefined, {
-    initialData,
-    refetchInterval: 60_000,
-  })
+  const { data: offersData } = listOffers.useQuery(
+    { limit: LIST_PAGE_SIZE },
+    {
+      initialData,
+      refetchInterval: 60_000,
+    },
+  )
   const offers = (offersData as OffersListOutput | undefined)?.items ?? []
   const [createOpen, setCreateOpen] = useState(false)
   const [editOffer, setEditOffer] = useState<OfferRow | null>(null)
@@ -272,6 +277,7 @@ export function OffersDataTable({ initialData }: OffersDataTableProps) {
         </Dialog>
       </div>
       <DataTable columns={columns} data={offers} getRowKey={(row) => row.id} />
+      <ListLimitNote page={offersData as OffersListOutput | undefined} noun="offers" />
       {editOffer && (
         <EditOfferDialog
           offer={editOffer}

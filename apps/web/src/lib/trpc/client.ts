@@ -24,6 +24,30 @@ interface QueryResult<TOutput> {
   refetch: () => Promise<unknown>
 }
 
+type Page<TOutput> = Extract<TOutput, { nextCursor: string | null }>
+
+interface InfinitePages<TOutput> {
+  pages: Page<TOutput>[]
+  pageParams: (string | null)[]
+}
+
+interface InfiniteQueryOptions<TOutput> {
+  getNextPageParam: (lastPage: Page<TOutput>) => string | null
+  initialData?: InfinitePages<TOutput>
+  /** `keepPreviousData`: keep the last rows on screen while a new search loads. */
+  placeholderData?: (previous: InfinitePages<TOutput> | undefined) => typeof previous
+  refetchInterval?: false | number
+}
+
+interface InfiniteQueryResult<TOutput> {
+  data: InfinitePages<TOutput> | undefined
+  fetchNextPage: () => Promise<unknown>
+  hasNextPage: boolean
+  isError: boolean
+  isFetchingNextPage: boolean
+  isPlaceholderData: boolean
+}
+
 interface MutationOptions<TInput, TOutput> {
   onError?: (err: Error, variables: TInput | undefined, context: unknown) => void
   onSettled?: (data: TOutput | undefined, err: Error | null) => void
@@ -47,6 +71,11 @@ interface MutationResult<TInput, TOutput> {
 
 interface ProcedureCompat<TInput, TOutput> {
   useMutation: (options?: MutationOptions<TInput, TOutput>) => MutationResult<TInput, TOutput>
+  /** For a list that takes `cursor` and answers `nextCursor`; the cursor is set for you. */
+  useInfiniteQuery: (
+    input: TInput,
+    options: InfiniteQueryOptions<TOutput>,
+  ) => InfiniteQueryResult<TOutput>
   useQuery: (input?: TInput, options?: QueryOptions<TOutput>) => QueryResult<TOutput>
 }
 

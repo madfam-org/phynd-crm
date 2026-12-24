@@ -176,18 +176,17 @@ test.describe('Bulk Operations', () => {
   test.describe('data table interaction patterns', () => {
     test('select-all with search filter only selects visible rows', async ({ page }) => {
       // Requires: authenticated session + seeded contacts with varied data
-      // The DataTable component filters data client-side. Select-all should only
-      // toggle selection for rows that pass the current search/filter criteria.
+      // Contacts are searched on the server; the loaded rows are narrowed at once.
+      // Select-all, clicked before the answer arrives, takes only matching rows.
       await page.goto('/contacts')
       // Type a search to filter the table
-      const searchInput = page.getByPlaceholder('Search contacts...')
+      const searchInput = page.getByLabel('Search contacts by name, email or company')
       await searchInput.fill('alice')
       // Select all visible rows
       const selectAll = page.getByLabel('Select all rows')
       await selectAll.click()
       // The selected count should match the filtered row count, not total rows
-      const selectedText = page.locator('text=/\\d+ selected/')
-      await expect(selectedText).toBeVisible()
+      await expect(page.getByText('1 selected', { exact: true })).toBeVisible()
     })
 
     test('selected rows have data-state="selected" attribute', async ({ page }) => {

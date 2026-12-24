@@ -1,3 +1,4 @@
+import { ContactsService } from '@phynd/services'
 import type { ServiceContext } from '@phynd/services/context'
 import type { AuthContext } from '@phynd/types/auth'
 import { describe, expect, it, vi } from 'vitest'
@@ -98,6 +99,22 @@ describe('contacts router', () => {
       ownerId: '00000000-0000-0000-0000-000000000001',
     })
     expect(result).toHaveProperty('items')
+  })
+
+  it('list hands the trimmed search to the service with the page', async () => {
+    const list = vi.spyOn(ContactsService.prototype, 'list')
+    const caller = createCaller(createMockCtx())
+    await caller.contacts.list({ limit: 200, query: '  ana@example.com ' })
+    expect(list).toHaveBeenCalledWith(
+      { limit: 200 },
+      { ownerId: undefined, query: 'ana@example.com' },
+    )
+    list.mockRestore()
+  })
+
+  it('list refuses a search longer than any stored name', async () => {
+    const caller = createCaller(createMockCtx())
+    await expect(caller.contacts.list({ query: 'a'.repeat(256) })).rejects.toThrow()
   })
 
   it('bulkCreate creates contacts with valid input', async () => {

@@ -10,14 +10,16 @@ const paginationInput = z
     cursor: z.string().optional(),
     limit: z.number().int().min(1).max(200).optional(),
     ownerId: z.string().uuid().optional(),
+    /** Part of the name, email or company; searches every contact, not one page. */
+    query: z.string().trim().max(255).optional(),
   })
   .optional()
 
 export const contactsRouter = router({
   list: protectedProcedure.input(paginationInput).query(({ ctx, input }) => {
-    const { ownerId, ...pagination } = input ?? {}
+    const { ownerId, query, ...pagination } = input ?? {}
     const service = new ContactsService(ctx)
-    return service.list(pagination, ownerId ? { ownerId } : undefined)
+    return service.list(pagination, { ownerId, query })
   }),
 
   listMine: protectedProcedure

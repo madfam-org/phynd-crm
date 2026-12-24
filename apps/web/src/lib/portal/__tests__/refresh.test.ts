@@ -13,9 +13,12 @@ import {
 // Runs the middleware itself: what the page behind it reads and what the
 // browser keeps are the two halves of extending a session.
 
-// Auth.js reads AUTH_SECRET when the middleware is imported.
+// Auth.js reads its settings when the middleware is imported.
 const { jar } = vi.hoisted(() => {
   process.env.AUTH_SECRET = 'portal-session-test-secret-0123456789'
+  process.env.AUTH_JANUA_ISSUER = 'https://auth.example.com'
+  process.env.AUTH_JANUA_CLIENT_ID = 'test-client'
+  process.env.AUTH_JANUA_CLIENT_SECRET = 'test-client-secret'
   return { jar: new Map<string, string>() }
 })
 
@@ -321,9 +324,13 @@ describe('portal session refresh', () => {
     ['says the address is verified', { email_verified: true }],
     ['writes the address in capitals', { email: 'Client@Example.com' }],
   ])('goes on when the new token %s', async (_label, claims) => {
-    await answerWith(await mintToken(claims))
+    const accessToken = await answerWith(await mintToken(claims))
     const { forwarded } = await visit()
-    expect(await readWith(forwarded)).toMatchObject({ email: EMAIL, januaUserId: SUBJECT })
+    expect(await readWith(forwarded)).toMatchObject({
+      email: EMAIL,
+      januaUserId: SUBJECT,
+      accessToken,
+    })
   })
 
   it('never logs a token or an address', async () => {

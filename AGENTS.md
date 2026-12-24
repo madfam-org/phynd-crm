@@ -362,7 +362,7 @@ Canonical roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md). Full remediation plan:
 - **Sidebar icons**: Lucide icons via shared `navigation.ts` module
 - **Loading skeletons**: `TableSkeleton`, `CardSkeleton` + Next.js `loading.tsx` files for all 15 dashboard pages (contacts, leads, opportunities, pipeline, activities, visitors, funnel, offers, campaigns, settings, settings/scoring, settings/users, settings/pipelines, clients/[id], overview/analytics)
 - **Error pages**: Global `error.tsx`, `not-found.tsx`, dashboard-scoped `error.tsx`/`loading.tsx`
-- **Data table search/filter**: Client-side search + status filter on contacts, leads, opportunities, visitors, offers, campaigns
+- **Data table search/filter**: Client-side search + status filter on leads, opportunities, visitors, offers, campaigns: they search only the rows already loaded. Contacts search on the server (name, email, company), load 200 at a time (`CONTACTS_PAGE_SIZE`) and offer "Show more"
 - **Radix Select**: All dropdowns use `@radix-ui/react-select` (not native `<select>`)
 - **Polling**: `refetchInterval` on data tables (60s leads/opps/activities, 120s contacts)
 - **Analytics charts**: recharts (ConversionFunnelChart, PipelineVelocityChart, RevenueByStatusChart, TrendLineChart)

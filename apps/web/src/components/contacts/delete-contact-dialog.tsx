@@ -17,6 +17,7 @@ interface DeleteContactDialogProps {
   contactName: string
   open: boolean
   onOpenChange: (open: boolean) => void
+  onDeleted?: (contactId: string) => void
 }
 
 export function DeleteContactDialog({
@@ -24,6 +25,7 @@ export function DeleteContactDialog({
   contactName,
   open,
   onOpenChange,
+  onDeleted,
 }: DeleteContactDialogProps) {
   const utils = trpc.useUtils()
   const contactsRouter = trpc.contacts as NonNullable<typeof trpc.contacts>
@@ -33,6 +35,7 @@ export function DeleteContactDialog({
   const deleteMutation = deleteContact.useMutation({
     onSuccess: () => {
       listContactsUtils.invalidate()
+      onDeleted?.(contactId)
       onOpenChange(false)
     },
     onError: (err) => toast.error('Failed to delete contact', { description: err.message }),

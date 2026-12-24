@@ -13,6 +13,7 @@ import { isCrawlFilePath } from '@/lib/http/crawl-files'
 import { sanitizeForwardedHeaders } from '@/lib/http/forwarded-headers'
 import { applyFrameEmbeddingHeaders } from '@/lib/http/frame-embed'
 import { externalUrl } from '@/lib/http/origin'
+import { refreshPortalSession } from '@/lib/portal/refresh'
 import type { NextFetchEvent } from 'next/server'
 import { NextRequest, NextResponse } from 'next/server'
 
@@ -104,17 +105,34 @@ const authMiddleware = auth((req) => {
  * Auth.js middleware wrapper itself parses `x-forwarded-proto`/`-host`, so
  * the cleanup must happen outside `auth()` — a comma-joined value would
  * otherwise throw before our callback ever runs.
+ *
+ * A client portal session in use is extended here too. The new cookies go on
+ * the request, so the page or route behind it reads them, and on the response,
+ * so the browser keeps them.
  */
-export default function middleware(req: NextRequest, event: NextFetchEvent) {
+export default async function middleware(req: NextRequest, event: NextFetchEvent) {
   const { headers, changed } = sanitizeForwardedHeaders(req.headers)
   const target = changed ? new NextRequest(req.url, { headers, method: req.method }) : req
+  const portalCookies = await refreshPortalSession(target)
+  for (const { name, value } of portalCookies) {
+    if (value) target.cookies.set(name, value)
+    else target.cookies.delete(name)
+  }
   // Auth.js types its wrapped middleware context as AppRouteHandlerFnContext
   // (a superset of NextFetchEvent whose extra `params` is unused in
   // middleware); Next invokes it with a NextFetchEvent at runtime.
-  return authMiddleware(
+  const response = await authMiddleware(
     target as Parameters<typeof authMiddleware>[0],
     event as unknown as Parameters<typeof authMiddleware>[1],
   )
+  if (response && portalCookies.length > 0) {
+    const written = new NextResponse()
+    for (const { name, value, options } of portalCookies) written.cookies.set(name, value, options)
+    for (const cookie of written.headers.getSetCookie()) {
+      response.headers.append('set-cookie', cookie)
+    }
+  }
+  return response
 }
 
 export const config = {

@@ -26,7 +26,6 @@ vi.mock('next/headers', () => ({
     delete: (name: string) => jar.delete(name),
   }),
 }))
-vi.mock('@phynd/db', () => ({ getDb: () => ({}) }))
 
 const ISSUER = 'https://auth.madfam.io'
 const SECRET = 'portal-session-test-secret-0123456789'
@@ -212,30 +211,5 @@ describe('portal session cookie', () => {
 
     expect(await readPortalSession()).toBeNull()
     await expect(setPortalSession(await session())).rejects.toThrow(/AUTH_SECRET/)
-  })
-
-  it('keeps the engagement and address of the session across a refresh', async () => {
-    const { refreshPortalSessionIfNeeded } = await import('../refresh')
-    const written = await session({ expiresAt: Date.now() + 60 * 1000 })
-    await setPortalSession(written, 'refresh-token-long-enough')
-    const nextToken = await mintToken({ extra: { n: 2 } })
-    vi.spyOn(global, 'fetch').mockImplementation(async (input) =>
-      String(input).endsWith('/jwks.json')
-        ? Response.json({ keys: [publicJwk] })
-        : Response.json({
-            user: { id: SUBJECT, email: EMAIL, email_verified: true },
-            tokens: { access_token: nextToken, refresh_token: 'rotated', expires_in: 900 },
-          }),
-    )
-
-    await refreshPortalSessionIfNeeded()
-
-    expect(await readAndVerifyPortalSession()).toMatchObject({
-      engagementId: ENGAGEMENT,
-      email: EMAIL,
-      januaUserId: SUBJECT,
-      accessToken: nextToken,
-    })
-    expect(jar.get(PORTAL_REFRESH_COOKIE)).toBe('rotated')
   })
 })

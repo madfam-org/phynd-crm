@@ -1,3 +1,4 @@
+import { linkPreviewImage } from '@/lib/branding/tenant-brand'
 import type { Metadata } from 'next'
 
 // metadataBase resolves all relative URLs in metadata (og:image, twitter:image,
@@ -19,13 +20,13 @@ export const metadata: Metadata = {
     description: 'Federate real-time data from your entire ecosystem into one unified CRM.',
     type: 'website',
     url: 'https://phynd.app',
-    images: [{ url: '/og-image.png', width: 1200, height: 630 }],
+    images: [linkPreviewImage('/og-image.png')],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Phynd — The CRM Built for Physical + Digital',
     description: 'Federate real-time data from your entire ecosystem into one unified CRM.',
-    images: ['/og-image.png'],
+    images: [linkPreviewImage('/og-image.png')],
   },
 }
 

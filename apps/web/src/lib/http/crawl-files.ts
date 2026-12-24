@@ -9,8 +9,17 @@ import { MARKETING_AUTH_REDIRECT_HOSTS } from '@/lib/http/app-host'
  * 307'd to `/login?next=...` (and earlier served the HTML app shell), so
  * crawlers got no robots rules and a broken sitemap. `/llms.txt` has no
  * route, so it falls through to the app's 404.
+ *
+ * `/og-image.png` is the link-preview picture the landing declares. Whoever
+ * unfurls a shared link fetches it with no session, so it belongs here: sent
+ * to the login, the link shows no picture. Exact paths only.
  */
-export const CRAWL_FILE_PATHS: readonly string[] = ['/robots.txt', '/sitemap.xml', '/llms.txt']
+export const CRAWL_FILE_PATHS: readonly string[] = [
+  '/robots.txt',
+  '/sitemap.xml',
+  '/llms.txt',
+  '/og-image.png',
+]
 
 export const PUBLIC_MARKETING_ORIGIN = 'https://phynd.app'
 

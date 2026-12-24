@@ -52,6 +52,20 @@ const madfamBrand: TenantBrand = {
   ogUrl: 'https://crm.madfam.io',
 }
 
+/**
+ * The link-preview picture (`public/og-image.png`), one file for every host.
+ * The size and type here describe that file; change them together.
+ */
+export function linkPreviewImage(url: string) {
+  return {
+    url,
+    width: 1200,
+    height: 630,
+    type: 'image/png',
+    alt: 'PhyndCRM: the CRM built for physical + digital. A market stall, a map pin and a pointer.',
+  }
+}
+
 export function normalizeHost(host: string | null | undefined): string {
   return (host ?? '').split(',')[0]?.trim().toLowerCase().replace(/:\d+$/, '') ?? ''
 }

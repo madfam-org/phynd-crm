@@ -11,6 +11,12 @@ describe('crawler files', () => {
     expect(isCrawlFilePath('/robots.txt/x')).toBe(false)
   })
 
+  it('treats the link-preview picture as public, and only that exact path', () => {
+    expect(isCrawlFilePath('/og-image.png')).toBe(true)
+    expect(isCrawlFilePath('/og-image.png.bak')).toBe(false)
+    expect(isCrawlFilePath('/private.png')).toBe(false)
+  })
+
   it('lets crawlers index phynd.app and points them at its sitemap', () => {
     for (const host of [
       'phynd.app',

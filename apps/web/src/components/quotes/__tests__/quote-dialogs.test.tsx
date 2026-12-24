@@ -37,9 +37,10 @@ describe('quote dialogs with empty option lists', () => {
     expect(optionalQuoteLink(NO_LINK)).toBe('')
   })
 
-  it('renders the optional opportunity and contact choices on create', () => {
+  it('renders the optional opportunity choice and the contact search on create', () => {
     const markup = renderToStaticMarkup(<CreateQuoteDialog />)
-    expect(markup.match(/>None</g)).toHaveLength(2)
+    expect(markup.match(/>None</g)).toHaveLength(1)
+    expect(markup).toMatch(/<input[^>]*id="quote-contact"[^>]*role="combobox"/)
   })
 
   it('renders the unassigned owner choice on edit', () => {

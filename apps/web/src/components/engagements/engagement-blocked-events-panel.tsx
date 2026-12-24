@@ -10,6 +10,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { isBlockedRecoveryEvent } from '@/lib/engagements/timeline-presentations'
+import { LIST_PAGE_SIZE } from '@/lib/list-page-size'
 import { trpc } from '@/lib/trpc/client'
 import { AlertTriangle, CheckCircle2, Link2, RotateCw } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -45,7 +46,7 @@ export function EngagementBlockedEventsPanel({ engagementId }: EngagementBlocked
   >
 
   const { data: blockedEvents, isLoading } = listBlocked.useQuery({ engagementId })
-  const { data: ordersData } = trpc.orders.list.useQuery({ limit: 50 })
+  const { data: ordersData } = trpc.orders.list.useQuery({ limit: LIST_PAGE_SIZE })
 
   const [selectedOrderByEvent, setSelectedOrderByEvent] = useState<Record<string, string>>({})
   const [selectedTracksByEvent, setSelectedTracksByEvent] = useState<Record<string, string>>({})

@@ -1,13 +1,15 @@
 import {
   type EngagementEventVisibility,
   activities,
+  contacts,
   engagementArtifacts,
   engagementEvents,
   engagements,
+  opportunities,
   stageTransitions,
 } from '@phynd/db/schema'
 import type { PaginatedResult, PaginationInput } from '@phynd/types/crm'
-import { and, desc, eq, gt, isNull } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, isNull } from 'drizzle-orm'
 import type { ServiceContext } from '../context'
 import { ConflictError, NotFoundError } from '../errors'
 import {
@@ -68,6 +70,12 @@ export interface ClientTimelineEntry {
   message: string | null
 }
 
+/** An engagement with the names the staff list shows; null when the record was deleted. */
+export type EngagementWithNames = typeof engagements.$inferSelect & {
+  contactName: string | null
+  opportunityName: string | null
+}
+
 export class EngagementsService {
   private readonly emitCotiza: CotizaEngagementEmitter
 
@@ -107,6 +115,45 @@ export class EngagementsService {
       items,
       nextCursor: hasMore ? (items[items.length - 1]?.id ?? null) : null,
       hasMore,
+    }
+  }
+
+  /** `list` plus each row's contact and opportunity name, looked up by id. */
+  async listWithNames(
+    ...args: Parameters<EngagementsService['list']>
+  ): Promise<PaginatedResult<EngagementWithNames>> {
+    const page = await this.list(...args)
+    const contactIds = [...new Set(page.items.map((row) => row.contactId))]
+    const opportunityIds = [
+      ...new Set(page.items.flatMap((row) => (row.opportunityId ? [row.opportunityId] : []))),
+    ]
+
+    const [contactRows, opportunityRows] = await Promise.all([
+      contactIds.length > 0
+        ? this.ctx.db
+            .select({ id: contacts.id, name: contacts.name })
+            .from(contacts)
+            .where(and(inArray(contacts.id, contactIds), isNull(contacts.deletedAt)))
+        : [],
+      opportunityIds.length > 0
+        ? this.ctx.db
+            .select({ id: opportunities.id, name: opportunities.name })
+            .from(opportunities)
+            .where(and(inArray(opportunities.id, opportunityIds), isNull(opportunities.deletedAt)))
+        : [],
+    ])
+    const contactNames = new Map(contactRows.map((row) => [row.id, row.name]))
+    const opportunityNames = new Map(opportunityRows.map((row) => [row.id, row.name]))
+
+    return {
+      ...page,
+      items: page.items.map((row) => ({
+        ...row,
+        contactName: contactNames.get(row.contactId) ?? null,
+        opportunityName: row.opportunityId
+          ? (opportunityNames.get(row.opportunityId) ?? null)
+          : null,
+      })),
     }
   }
 

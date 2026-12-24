@@ -126,6 +126,7 @@ export {
   type CotizaEngagementEmitter,
   EngagementsService,
   type EngagementTimelineEntry,
+  type EngagementWithNames,
 } from './engagements/engagements.service'
 export {
   CLIENT_VISIBLE_EVENT_TYPES,

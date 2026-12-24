@@ -1,15 +1,9 @@
 'use client'
 
+import { ContactPicker, type PickedContact } from '@/components/contacts/contact-picker'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { trpc } from '@/lib/trpc/client'
 import type { AppRouter } from '@phynd/api'
 import type { inferRouterOutputs } from '@trpc/server'
@@ -48,31 +42,21 @@ export function EngagementContactsPanel({
     },
     onError,
   })
-  const contactsQuery = trpc.contacts.list.useQuery({ limit: 200 })
-
-  const [contactId, setContactId] = useState('')
+  const [contact, setContact] = useState<PickedContact | null>(null)
   const [role, setRole] = useState('')
   const rows = (list.data ?? []) as Row[]
   const taken = new Set([primaryContactId, ...rows.map((r) => r.contactId)])
-  const candidates = (contactsQuery.data?.items ?? []).filter((c) => !taken.has(c.id))
 
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
         <div className="flex-1">
-          <Select value={contactId} onValueChange={setContactId}>
-            <SelectTrigger aria-label="Contact to add">
-              <SelectValue placeholder="Add a contact…" />
-            </SelectTrigger>
-            <SelectContent>
-              {candidates.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name}
-                  {c.email ? ` · ${c.email}` : ''}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <ContactPicker
+            aria-label="Contact to add"
+            value={contact}
+            onChange={setContact}
+            excludeIds={taken}
+          />
         </div>
         <Input
           aria-label="Role"
@@ -83,10 +67,11 @@ export function EngagementContactsPanel({
         />
         <Button
           size="sm"
-          disabled={!contactId || upsert.isPending}
+          disabled={!contact || upsert.isPending}
           onClick={() => {
-            upsert.mutate({ engagementId, contactId, role: role.trim() || null })
-            setContactId('')
+            if (!contact) return
+            upsert.mutate({ engagementId, contactId: contact.id, role: role.trim() || null })
+            setContact(null)
             setRole('')
           }}
         >

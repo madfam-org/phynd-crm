@@ -1,5 +1,10 @@
 'use client'
 
+import {
+  ContactPicker,
+  type ContactPickerLabels,
+  type PickedContact,
+} from '@/components/contacts/contact-picker'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -27,11 +32,19 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { CASE_TYPE_LABELS, fromMexicoCityLocal } from './case-labels'
-import { ContactPicker, type PickedContact } from './contact-picker'
 
 // Client bundle: the values come from the label map (typed by the schema), not
 // from the schema module itself, which is server-only.
 const CASE_TYPE_OPTIONS = Object.keys(CASE_TYPE_LABELS) as CaseType[]
+
+const CONTACT_PICKER_LABELS: ContactPickerLabels = {
+  placeholder: 'Escribe un nombre, correo o empresa',
+  change: 'Cambiar',
+  loading: 'Buscando…',
+  empty: 'Sin contactos que coincidan',
+  error: 'No se pudieron cargar los contactos. Inténtalo de nuevo en un momento.',
+  more: 'Hay más contactos. Escribe para encontrar uno.',
+}
 
 export function CreateCaseDialog() {
   const router = useRouter()
@@ -92,7 +105,12 @@ export function CreateCaseDialog() {
           <div className="grid gap-4 py-4">
             <div className="grid gap-2">
               <Label htmlFor="case-contact">Contacto *</Label>
-              <ContactPicker id="case-contact" value={contact} onChange={setContact} />
+              <ContactPicker
+                id="case-contact"
+                value={contact}
+                onChange={setContact}
+                labels={CONTACT_PICKER_LABELS}
+              />
             </div>
             <div className="grid gap-2">
               <Label htmlFor="case-type">Tipo *</Label>

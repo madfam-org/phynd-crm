@@ -10,20 +10,19 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { ListLimitNote } from '@/components/ui/list-limit-note'
+import { LIST_PAGE_SIZE } from '@/lib/list-page-size'
 import { trpc } from '@/lib/trpc/client'
 import type { AppRouter } from '@phynd/api'
 import type { inferRouterOutputs } from '@trpc/server'
 import Link from 'next/link'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { CreateClientProjectDialog } from './create-client-project-dialog'
 import { CreateEngagementDialog } from './create-engagement-dialog'
 import { DeleteEngagementDialog } from './delete-engagement-dialog'
 
 type EngagementsListOutput = inferRouterOutputs<AppRouter>['engagements']['list']
 type EngagementRow = EngagementsListOutput['items'][number]
-
-type ContactsListOutput = inferRouterOutputs<AppRouter>['contacts']['list']
-type OpportunitiesListOutput = inferRouterOutputs<AppRouter>['opportunities']['list']
 
 interface EngagementsDataTableProps {
   initialData: EngagementsListOutput
@@ -46,68 +45,20 @@ const STATUS_FILTERS: FilterOption[] = [
   { label: 'Cancelled', value: 'cancelled' },
 ]
 
-interface DisplayRow {
-  id: string
-  projectName: string
-  status: string
-  contactId: string
-  opportunityId: string | null
-  contactName: string
-  opportunityName: string | null
-  createdAt: Date
-}
-
-function buildDisplayRows(
-  rows: EngagementRow[],
-  contacts: ContactsListOutput | undefined,
-  opportunities: OpportunitiesListOutput | undefined,
-): DisplayRow[] {
-  const contactMap = new Map<string, string>()
-  for (const c of contacts?.items ?? []) {
-    contactMap.set(c.id, c.name)
-  }
-  const oppMap = new Map<string, string>()
-  for (const o of opportunities?.items ?? []) {
-    oppMap.set(o.id, o.name)
-  }
-  return rows.map((row) => ({
-    id: row.id,
-    projectName: row.projectName,
-    status: row.status,
-    contactId: row.contactId,
-    opportunityId: row.opportunityId,
-    contactName: contactMap.get(row.contactId) ?? '—',
-    opportunityName: row.opportunityId ? (oppMap.get(row.opportunityId) ?? null) : null,
-    createdAt: row.createdAt,
-  }))
-}
-
 export function EngagementsDataTable({ initialData }: EngagementsDataTableProps) {
-  const [deleteTarget, setDeleteTarget] = useState<DisplayRow | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<EngagementRow | null>(null)
 
   const engagementsRouter = trpc.engagements as NonNullable<typeof trpc.engagements>
-  const contactsRouter = trpc.contacts as NonNullable<typeof trpc.contacts>
-  const opportunitiesRouter = trpc.opportunities as NonNullable<typeof trpc.opportunities>
   const listEngagements = engagementsRouter.list as NonNullable<typeof engagementsRouter.list>
-  const listContacts = contactsRouter.list as NonNullable<typeof contactsRouter.list>
-  const listOpportunities = opportunitiesRouter.list as NonNullable<typeof opportunitiesRouter.list>
 
-  const { data: engagementsData } = listEngagements.useQuery(undefined, {
-    initialData,
-    refetchInterval: 60_000,
-  })
-  const { data: contactsData } = listContacts.useQuery()
-  const { data: opportunitiesData } = listOpportunities.useQuery()
-  const engagementRows = (engagementsData as EngagementsListOutput | undefined)?.items ?? []
-  const contacts = contactsData as ContactsListOutput | undefined
-  const opportunities = opportunitiesData as OpportunitiesListOutput | undefined
-
-  const rows = useMemo(
-    () => buildDisplayRows(engagementRows, contacts, opportunities),
-    [engagementRows, contacts, opportunities],
+  const { data: engagementsData } = listEngagements.useQuery(
+    { limit: LIST_PAGE_SIZE },
+    { initialData, refetchInterval: 60_000 },
   )
+  const engagements = engagementsData as EngagementsListOutput | undefined
+  const rows = engagements?.items ?? []
 
-  const columns: ColumnDef<DisplayRow>[] = [
+  const columns: ColumnDef<EngagementRow>[] = [
     {
       id: 'projectName',
       header: 'Project',
@@ -122,7 +73,7 @@ export function EngagementsDataTable({ initialData }: EngagementsDataTableProps)
       header: 'Contact',
       cell: (row) => (
         <Link href={`/clients/${row.contactId}`} className="text-sm hover:underline">
-          {row.contactName}
+          {row.contactName ?? '—'}
         </Link>
       ),
     },
@@ -201,6 +152,7 @@ export function EngagementsDataTable({ initialData }: EngagementsDataTableProps)
         filterOptions={STATUS_FILTERS}
         tableLabel="Engagements"
       />
+      <ListLimitNote page={engagements} noun="engagements" />
       {deleteTarget && (
         <DeleteEngagementDialog
           engagementId={deleteTarget.id}

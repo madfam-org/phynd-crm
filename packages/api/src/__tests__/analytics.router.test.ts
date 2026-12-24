@@ -87,6 +87,11 @@ describe('analytics router', () => {
     expect(result).toBeDefined()
   })
 
+  it('recordTotals returns how many contacts and leads there are', async () => {
+    const caller = createCaller(createMockCtx())
+    expect(await caller.analytics.recordTotals()).toEqual({ contacts: 0, leads: 0 })
+  })
+
   it('revenueByStatus returns revenue data', async () => {
     const ctx = createMockCtx()
     const caller = createCaller(ctx)

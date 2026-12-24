@@ -13,32 +13,25 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { exportToCsv } from '@/lib/csv-export'
+import { LIST_PAGE_SIZE } from '@/lib/list-page-size'
 import { trpc } from '@/lib/trpc/client'
 import type { AppRouter } from '@phynd/api'
 import { keepPreviousData } from '@tanstack/react-query'
 import type { inferRouterOutputs } from '@trpc/server'
 import { useEffect, useMemo, useState } from 'react'
-import { CONTACTS_PAGE_SIZE } from './contacts-page-size'
 import { CreateContactDialog } from './create-contact-dialog'
 import { CustomerHealthBadge, CustomerStageBadge } from './customer-stage-badges'
 import { DeleteContactDialog } from './delete-contact-dialog'
 import { EditContactDialog } from './edit-contact-dialog'
+import { matchesContactSearch } from './matches-contact-search'
 
 type ContactsListOutput = inferRouterOutputs<AppRouter>['contacts']['list']
 type ContactRow = ContactsListOutput['items'][number]
 
 const SEARCH_DEBOUNCE_MS = 300
 
-/** The server's search (`ContactsService.list`), for the rows already loaded. */
-function matchesSearch(contact: ContactRow, text: string) {
-  const needle = text.toLowerCase()
-  return [contact.name, contact.email, contact.company].some((value) =>
-    value?.toLowerCase().includes(needle),
-  )
-}
-
 interface ContactsDataTableProps {
-  /** The first page, loaded on the server with `CONTACTS_PAGE_SIZE`. */
+  /** The first page, loaded on the server with `LIST_PAGE_SIZE`. */
   initialData: ContactsListOutput
 }
 
@@ -56,7 +49,7 @@ export function ContactsDataTable({ initialData }: ContactsDataTableProps) {
   // The search runs on the server: it finds a contact on any page, loaded or not.
   const { data, fetchNextPage, hasNextPage, isError, isFetchingNextPage, isPlaceholderData } =
     listContacts.useInfiniteQuery(
-      { limit: CONTACTS_PAGE_SIZE, query: search || undefined },
+      { limit: LIST_PAGE_SIZE, query: search || undefined },
       {
         getNextPageParam: (page) => page.nextCursor,
         initialData: search ? undefined : { pages: [initialData], pageParams: [null] },
@@ -70,7 +63,7 @@ export function ContactsDataTable({ initialData }: ContactsDataTableProps) {
   // takes contacts that the text already rules out.
   const contactItems = useMemo(() => {
     const loaded = data?.pages.flatMap((page) => page.items) ?? []
-    return isSearching && typed ? loaded.filter((row) => matchesSearch(row, typed)) : loaded
+    return isSearching && typed ? loaded.filter((row) => matchesContactSearch(row, typed)) : loaded
   }, [data, isSearching, typed])
   const [editContact, setEditContact] = useState<ContactRow | null>(null)
   const [deleteContact, setDeleteContact] = useState<ContactRow | null>(null)

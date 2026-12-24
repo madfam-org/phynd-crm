@@ -198,6 +198,12 @@ export const analyticsRouter = router({
     return service.getDashboardSummary(toDateRange(input ?? undefined))
   }),
 
+  recordTotals: protectedProcedure.query(({ ctx }) => {
+    assertAnalytics()
+    const service = new AnalyticsService(ctx)
+    return service.getRecordTotals()
+  }),
+
   quoteFunnel: protectedProcedure.query(({ ctx }) => {
     assertAnalytics()
     const service = new AnalyticsService(ctx)

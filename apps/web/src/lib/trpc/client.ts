@@ -11,6 +11,8 @@ type RouterOutputRecord<TRouter extends keyof RouterOutputs> = NonNullable<Route
 interface QueryOptions<TOutput> {
   enabled?: boolean
   initialData?: TOutput
+  /** `keepPreviousData`: keep the last rows on screen while a new search loads. */
+  placeholderData?: (previous: TOutput | undefined) => typeof previous
   refetchInterval?: false | number
   retry?: boolean | number
 }
@@ -21,6 +23,7 @@ interface QueryResult<TOutput> {
   isError: boolean
   isLoading: boolean
   isPending: boolean
+  isPlaceholderData: boolean
   refetch: () => Promise<unknown>
 }
 

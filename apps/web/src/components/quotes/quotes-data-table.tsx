@@ -18,7 +18,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { ListLimitNote } from '@/components/ui/list-limit-note'
 import { exportToCsv } from '@/lib/csv-export'
+import { LIST_PAGE_SIZE } from '@/lib/list-page-size'
 import { trpc } from '@/lib/trpc/client'
 import type { AppRouter } from '@phynd/api'
 import type { inferRouterOutputs } from '@trpc/server'
@@ -61,15 +63,21 @@ export function QuotesDataTable({ initialData }: QuotesDataTableProps) {
   const acceptQuote = quotesRouter.accept as NonNullable<typeof quotesRouter.accept>
   const listUsers = usersRouter.list as NonNullable<typeof usersRouter.list>
 
-  const { data: allQuotesData } = listQuotes.useQuery(undefined, {
-    initialData,
-    refetchInterval: 60_000,
-    enabled: viewMode === 'all',
-  })
-  const { data: myQuotesData } = listMineQuotes.useQuery(undefined, {
-    refetchInterval: 60_000,
-    enabled: viewMode === 'mine',
-  })
+  const { data: allQuotesData } = listQuotes.useQuery(
+    { limit: LIST_PAGE_SIZE },
+    {
+      initialData,
+      refetchInterval: 60_000,
+      enabled: viewMode === 'all',
+    },
+  )
+  const { data: myQuotesData } = listMineQuotes.useQuery(
+    { limit: LIST_PAGE_SIZE },
+    {
+      refetchInterval: 60_000,
+      enabled: viewMode === 'mine',
+    },
+  )
 
   const quotesData = viewMode === 'mine' ? myQuotesData : allQuotesData
   const quotes = (quotesData as QuotesListOutput | undefined)?.items ?? []
@@ -234,6 +242,7 @@ export function QuotesDataTable({ initialData }: QuotesDataTableProps) {
         <CreateQuoteDialog />
       </div>
       <DataTable columns={columns} data={quotes} getRowKey={(row) => row.id} />
+      <ListLimitNote page={quotesData as QuotesListOutput | undefined} noun="quotes" />
       {editQuote && (
         <EditQuoteDialog
           quote={editQuote}

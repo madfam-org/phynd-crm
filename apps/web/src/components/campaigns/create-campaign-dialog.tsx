@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { LIST_PAGE_SIZE } from '@/lib/list-page-size'
 import { trpc } from '@/lib/trpc/client'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -52,7 +53,7 @@ export function CreateCampaignDialog() {
 
   const offersRouter = trpc.offers as NonNullable<typeof trpc.offers>
   const listOffers = offersRouter.list as NonNullable<typeof offersRouter.list>
-  const { data: offersData } = listOffers.useQuery(undefined, { retry: false })
+  const { data: offersData } = listOffers.useQuery({ limit: LIST_PAGE_SIZE }, { retry: false })
   const offerOptions =
     (offersData as { items?: { id: string; name: string }[] } | undefined)?.items ?? []
 

@@ -1,5 +1,6 @@
 'use client'
 
+import { ContactPicker, type PickedContact } from '@/components/contacts/contact-picker'
 import { NO_LINK, optionalLink } from '@/components/sales/optional-link'
 import { Button } from '@/components/ui/button'
 import {
@@ -21,6 +22,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { LIST_PAGE_SIZE } from '@/lib/list-page-size'
 import { trpc } from '@/lib/trpc/client'
 import type { AppRouter } from '@phynd/api'
 import type { inferRouterOutputs } from '@trpc/server'
@@ -29,9 +31,7 @@ import { toast } from 'sonner'
 
 const ENGAGEMENT_STATUSES = ['active', 'completed', 'paused', 'cancelled'] as const
 type RouterOutputs = inferRouterOutputs<AppRouter>
-type ContactsListOutput = RouterOutputs['contacts']['list']
 type OpportunitiesByContactOutput = RouterOutputs['opportunities']['listByContactId']
-type ContactOption = ContactsListOutput['items'][number]
 type OpportunityOption = OpportunitiesByContactOutput['items'][number]
 
 function getCreatedEngagementId(row: unknown): string | undefined {
@@ -41,7 +41,7 @@ function getCreatedEngagementId(row: unknown): string | undefined {
 }
 
 interface CreateEngagementDialogProps {
-  // When provided, the contact select is hidden and the engagement is
+  // When provided, the contact picker is hidden and the engagement is
   // auto-scoped to this contact — used from the client-detail page.
   contactId?: string
   // Custom trigger element (defaults to a primary "Create" button).
@@ -55,29 +55,24 @@ export function CreateEngagementDialog({
   onCreated,
 }: CreateEngagementDialogProps) {
   const [open, setOpen] = useState(false)
-  const [contactId, setContactId] = useState(lockedContactId ?? '')
+  const [contact, setContact] = useState<PickedContact | null>(null)
+  const contactId = lockedContactId ?? contact?.id ?? ''
   const [projectName, setProjectName] = useState('')
   const [description, setDescription] = useState('')
   const [opportunityId, setOpportunityId] = useState('')
   const [status, setStatus] = useState<(typeof ENGAGEMENT_STATUSES)[number]>('active')
 
-  const contactsRouter = trpc.contacts as NonNullable<typeof trpc.contacts>
   const opportunitiesRouter = trpc.opportunities as NonNullable<typeof trpc.opportunities>
   const engagementsRouter = trpc.engagements as NonNullable<typeof trpc.engagements>
-  const listContacts = contactsRouter.list as NonNullable<typeof contactsRouter.list>
   const listOpportunitiesByContactId = opportunitiesRouter.listByContactId as NonNullable<
     typeof opportunitiesRouter.listByContactId
   >
   const createEngagement = engagementsRouter.create as NonNullable<typeof engagementsRouter.create>
 
-  const { data: contactsData } = listContacts.useQuery(undefined, {
-    enabled: open && !lockedContactId,
-  })
   const { data: opportunitiesData } = listOpportunitiesByContactId.useQuery(
-    { contactId: contactId },
+    { contactId, limit: LIST_PAGE_SIZE },
     { enabled: open && !!contactId },
   )
-  const contactOptions = (contactsData as ContactsListOutput | undefined)?.items ?? []
   const opportunityOptions =
     (opportunitiesData as OpportunitiesByContactOutput | undefined)?.items ?? []
 
@@ -105,7 +100,7 @@ export function CreateEngagementDialog({
   })
 
   function resetForm() {
-    setContactId(lockedContactId ?? '')
+    setContact(null)
     setProjectName('')
     setDescription('')
     setOpportunityId('')
@@ -148,25 +143,14 @@ export function CreateEngagementDialog({
             {!lockedContactId && (
               <div className="grid gap-2">
                 <Label htmlFor="engagement-contact">Contact *</Label>
-                <Select
-                  value={contactId}
-                  onValueChange={(value) => {
-                    setContactId(value)
+                <ContactPicker
+                  id="engagement-contact"
+                  value={contact}
+                  onChange={(next) => {
+                    setContact(next)
                     setOpportunityId('')
                   }}
-                >
-                  <SelectTrigger id="engagement-contact">
-                    <SelectValue placeholder="Select contact" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {contactOptions.map((c: ContactOption) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.name}
-                        {c.email ? ` · ${c.email}` : ''}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                />
               </div>
             )}
             <div className="grid gap-2">

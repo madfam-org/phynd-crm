@@ -1,5 +1,6 @@
 import { PipelineKanbanView } from '@/components/pipeline/pipeline-kanban-view'
 import { PipelineSelector } from '@/components/pipeline/pipeline-selector'
+import { fetchAllPages } from '@/lib/trpc/all-pages'
 import { getServerCaller } from '@/lib/trpc/server'
 
 export default async function PipelinePage({
@@ -30,16 +31,14 @@ export default async function PipelinePage({
 
   const [stages, leads, opportunities] = await Promise.all([
     caller.pipelines.getStages({ pipelineId: pipeline.id }),
-    caller.leads.list(),
-    caller.opportunities.list(),
+    fetchAllPages((page) => caller.leads.list(page)),
+    fetchAllPages((page) => caller.opportunities.list(page)),
   ])
 
-  type LeadRow = (typeof leads.items)[number]
-  type OpportunityRow = (typeof opportunities.items)[number]
-  const pipelineLeads = leads.items.filter((l: LeadRow) => l.pipelineId === pipeline.id)
-  const pipelineOpps = opportunities.items.filter(
-    (o: OpportunityRow) => o.pipelineId === pipeline.id,
-  )
+  type LeadRow = (typeof leads)[number]
+  type OpportunityRow = (typeof opportunities)[number]
+  const pipelineLeads = leads.filter((l: LeadRow) => l.pipelineId === pipeline.id)
+  const pipelineOpps = opportunities.filter((o: OpportunityRow) => o.pipelineId === pipeline.id)
 
   return (
     <div className="space-y-6">

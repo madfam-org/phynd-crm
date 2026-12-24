@@ -11,6 +11,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { ListLimitNote } from '@/components/ui/list-limit-note'
 import {
   Select,
   SelectContent,
@@ -19,6 +20,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { exportToCsv } from '@/lib/csv-export'
+import { LIST_PAGE_SIZE } from '@/lib/list-page-size'
 import { trpc } from '@/lib/trpc/client'
 import type { AppRouter } from '@phynd/api'
 import type { inferRouterOutputs } from '@trpc/server'
@@ -68,15 +70,21 @@ export function OpportunitiesDataTable({ initialData }: OpportunitiesDataTablePr
   >
   const getStages = pipelinesRouter.getStages as NonNullable<typeof pipelinesRouter.getStages>
 
-  const { data: allOpportunitiesData } = listOpportunities.useQuery(undefined, {
-    initialData,
-    refetchInterval: 60_000,
-    enabled: viewMode === 'all',
-  })
-  const { data: myOpportunitiesData } = listMineOpportunities.useQuery(undefined, {
-    refetchInterval: 60_000,
-    enabled: viewMode === 'mine',
-  })
+  const { data: allOpportunitiesData } = listOpportunities.useQuery(
+    { limit: LIST_PAGE_SIZE },
+    {
+      initialData,
+      refetchInterval: 60_000,
+      enabled: viewMode === 'all',
+    },
+  )
+  const { data: myOpportunitiesData } = listMineOpportunities.useQuery(
+    { limit: LIST_PAGE_SIZE },
+    {
+      refetchInterval: 60_000,
+      enabled: viewMode === 'mine',
+    },
+  )
 
   const opportunitiesData = viewMode === 'mine' ? myOpportunitiesData : allOpportunitiesData
   const opportunities = (opportunitiesData as OpportunitiesListOutput | undefined)?.items ?? []
@@ -282,6 +290,10 @@ export function OpportunitiesDataTable({ initialData }: OpportunitiesDataTablePr
         getRowKey={(row) => row.id}
         selectable
         onSelectionChange={setSelectedKeys}
+      />
+      <ListLimitNote
+        page={opportunitiesData as OpportunitiesListOutput | undefined}
+        noun="opportunities"
       />
       {editOpp && (
         <EditOpportunityDialog

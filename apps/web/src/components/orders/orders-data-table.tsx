@@ -18,7 +18,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { ListLimitNote } from '@/components/ui/list-limit-note'
 import { exportToCsv } from '@/lib/csv-export'
+import { LIST_PAGE_SIZE } from '@/lib/list-page-size'
 import { trpc } from '@/lib/trpc/client'
 import type { AppRouter } from '@phynd/api'
 import type { inferRouterOutputs } from '@trpc/server'
@@ -74,15 +76,21 @@ export function OrdersDataTable({ initialData }: OrdersDataTableProps) {
   const deleteOrderMutation = ordersRouter.delete as NonNullable<typeof ordersRouter.delete>
   const listUsers = usersRouter.list as NonNullable<typeof usersRouter.list>
 
-  const { data: allOrdersData } = listOrders.useQuery(undefined, {
-    initialData,
-    refetchInterval: 60_000,
-    enabled: viewMode === 'all',
-  })
-  const { data: myOrdersData } = listMineOrders.useQuery(undefined, {
-    refetchInterval: 60_000,
-    enabled: viewMode === 'mine',
-  })
+  const { data: allOrdersData } = listOrders.useQuery(
+    { limit: LIST_PAGE_SIZE },
+    {
+      initialData,
+      refetchInterval: 60_000,
+      enabled: viewMode === 'all',
+    },
+  )
+  const { data: myOrdersData } = listMineOrders.useQuery(
+    { limit: LIST_PAGE_SIZE },
+    {
+      refetchInterval: 60_000,
+      enabled: viewMode === 'mine',
+    },
+  )
 
   const ordersData = viewMode === 'mine' ? myOrdersData : allOrdersData
   const orders = (ordersData as OrdersListOutput | undefined)?.items ?? []
@@ -233,6 +241,7 @@ export function OrdersDataTable({ initialData }: OrdersDataTableProps) {
         <CreateOrderDialog />
       </div>
       <DataTable columns={columns} data={orders} getRowKey={(row) => row.id} />
+      <ListLimitNote page={ordersData as OrdersListOutput | undefined} noun="orders" />
       {editOrder && (
         <EditOrderDialog
           order={editOrder}

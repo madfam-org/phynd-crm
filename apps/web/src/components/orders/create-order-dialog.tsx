@@ -1,5 +1,6 @@
 'use client'
 
+import { ContactPicker, type PickedContact } from '@/components/contacts/contact-picker'
 import { NO_LINK, optionalLink } from '@/components/sales/optional-link'
 import { Button } from '@/components/ui/button'
 import {
@@ -20,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { LIST_PAGE_SIZE } from '@/lib/list-page-size'
 import { trpc } from '@/lib/trpc/client'
 import type { AppRouter } from '@phynd/api'
 import type { inferRouterOutputs } from '@trpc/server'
@@ -29,10 +31,8 @@ import { toast } from 'sonner'
 type RouterOutputs = inferRouterOutputs<AppRouter>
 type OpportunitiesListOutput = RouterOutputs['opportunities']['list']
 type QuotesListOutput = RouterOutputs['quotes']['list']
-type ContactsListOutput = RouterOutputs['contacts']['list']
 type OpportunityOption = OpportunitiesListOutput['items'][number]
 type QuoteOption = QuotesListOutput['items'][number]
-type ContactOption = ContactsListOutput['items'][number]
 
 export function CreateOrderDialog() {
   const [open, setOpen] = useState(false)
@@ -42,22 +42,18 @@ export function CreateOrderDialog() {
   const [estimatedCompletion, setEstimatedCompletion] = useState('')
   const [opportunityId, setOpportunityId] = useState('')
   const [quoteId, setQuoteId] = useState('')
-  const [contactId, setContactId] = useState('')
+  const [contact, setContact] = useState<PickedContact | null>(null)
 
   const opportunitiesRouter = trpc.opportunities as NonNullable<typeof trpc.opportunities>
   const quotesRouter = trpc.quotes as NonNullable<typeof trpc.quotes>
-  const contactsRouter = trpc.contacts as NonNullable<typeof trpc.contacts>
   const ordersRouter = trpc.orders as NonNullable<typeof trpc.orders>
   const listOpportunities = opportunitiesRouter.list as NonNullable<typeof opportunitiesRouter.list>
   const listQuotes = quotesRouter.list as NonNullable<typeof quotesRouter.list>
-  const listContacts = contactsRouter.list as NonNullable<typeof contactsRouter.list>
   const createOrder = ordersRouter.create as NonNullable<typeof ordersRouter.create>
-  const { data: opportunitiesData } = listOpportunities.useQuery()
-  const { data: quotesData } = listQuotes.useQuery()
-  const { data: contactsData } = listContacts.useQuery()
+  const { data: opportunitiesData } = listOpportunities.useQuery({ limit: LIST_PAGE_SIZE })
+  const { data: quotesData } = listQuotes.useQuery({ limit: LIST_PAGE_SIZE })
   const opportunities = (opportunitiesData as OpportunitiesListOutput | undefined)?.items ?? []
   const quotes = (quotesData as QuotesListOutput | undefined)?.items ?? []
-  const contacts = (contactsData as ContactsListOutput | undefined)?.items ?? []
 
   const utils = trpc.useUtils()
   const ordersUtils = utils.orders as NonNullable<typeof utils.orders>
@@ -78,7 +74,7 @@ export function CreateOrderDialog() {
     setEstimatedCompletion('')
     setOpportunityId('')
     setQuoteId('')
-    setContactId('')
+    setContact(null)
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -90,7 +86,7 @@ export function CreateOrderDialog() {
       estimatedCompletion: estimatedCompletion ? new Date(estimatedCompletion) : undefined,
       opportunityId: opportunityId || undefined,
       quoteId: quoteId || undefined,
-      contactId: contactId || undefined,
+      contactId: contact?.id,
     })
   }
 
@@ -182,22 +178,7 @@ export function CreateOrderDialog() {
             </div>
             <div className="grid gap-2">
               <Label htmlFor="order-contact">Contact</Label>
-              <Select
-                value={contactId}
-                onValueChange={(value) => setContactId(optionalLink(value))}
-              >
-                <SelectTrigger id="order-contact">
-                  <SelectValue placeholder="Select contact" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NO_LINK}>None</SelectItem>
-                  {contacts.map((c: ContactOption) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <ContactPicker id="order-contact" value={contact} onChange={setContact} side="top" />
             </div>
           </div>
           <DialogFooter>

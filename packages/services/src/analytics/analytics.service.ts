@@ -1,6 +1,7 @@
 import {
   campaignBuyerSignals,
   campaigns,
+  contacts,
   conversions,
   healthSnapshots,
   leads,
@@ -520,6 +521,22 @@ export class AnalyticsService {
       recentVisitors: recentVisitors?.count ?? 0,
       winRate: winRate.winRate,
     }
+  }
+
+  /** How many contacts and leads there are, whatever page size a list uses. */
+  async getRecordTotals() {
+    const [[contactTotal], [leadTotal]] = await Promise.all([
+      this.ctx.db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(contacts)
+        .where(isNull(contacts.deletedAt)),
+      this.ctx.db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(leads)
+        .where(isNull(leads.deletedAt)),
+    ])
+
+    return { contacts: contactTotal?.count ?? 0, leads: leadTotal?.count ?? 0 }
   }
 
   async getQuoteFunnel() {

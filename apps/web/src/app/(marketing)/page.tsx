@@ -9,7 +9,7 @@ import { Navbar } from '@/components/marketing/navbar'
 import { PainPointsSection } from '@/components/marketing/pain-points-section'
 import { PricingSection } from '@/components/marketing/pricing-section'
 import { SocialProofSection } from '@/components/marketing/social-proof-section'
-import { getBrandForHost } from '@/lib/branding/tenant-brand'
+import { getBrandForHost, linkPreviewImage } from '@/lib/branding/tenant-brand'
 import { isDemoEnabled } from '@/lib/demo'
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
@@ -31,14 +31,14 @@ export async function generateMetadata(): Promise<Metadata> {
       title: brand.title,
       description: brand.description,
       url: brand.ogUrl,
-      images: [`${brand.ogUrl}/og-image.png`],
+      images: [linkPreviewImage(`${brand.ogUrl}/og-image.png`)],
       type: 'website',
     },
     twitter: {
       card: 'summary_large_image',
       title: brand.title,
       description: brand.description,
-      images: [`${brand.ogUrl}/og-image.png`],
+      images: [linkPreviewImage(`${brand.ogUrl}/og-image.png`)],
     },
   }
 }

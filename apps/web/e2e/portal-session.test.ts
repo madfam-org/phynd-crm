@@ -1,5 +1,5 @@
 import { mock } from 'node:test'
-import { type BrowserContext, expect, test } from '@playwright/test'
+import { type BrowserContext, type Page, expect, test } from '@playwright/test'
 import { encode } from 'next-auth/jwt'
 
 // A client's portal session on a real server: the middleware extends it, and
@@ -7,8 +7,8 @@ import { encode } from 'next-auth/jwt'
 //
 // The session starts with an access token nobody can verify, so the page only
 // recognises the client if it reads the extended session. The engagement does
-// not exist: a recognised client gets 404, anyone else is sent to
-// /portal/expired.
+// not exist: a recognised client is told so, anyone else is sent to
+// /portal/expired. Pages stream, so the text says which, not the status.
 
 const SESSION = 'phynd-portal-session'
 const REFRESH = 'phynd-portal-refresh'
@@ -44,19 +44,24 @@ async function portalCookies(context: BrowserContext) {
   return { session: value(SESSION), refresh: value(REFRESH) }
 }
 
+async function expectRecognised(page: Page) {
+  await page.goto(PAGE)
+  await expect(page.getByRole('heading', { name: 'No encontramos el proyecto' })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`${PAGE}$`))
+}
+
 test.describe('Client portal session', () => {
   test('is extended for the page and kept by the browser', async ({ page, context }) => {
     const first = await openSession(context, 6, 'e2e-refresh-token')
 
-    expect((await page.goto(PAGE))?.status()).toBe(404)
-    await expect(page).toHaveURL(new RegExp(`${PAGE}$`))
+    await expectRecognised(page)
     const extended = await portalCookies(context)
     expect(extended.refresh).toBe('e2e-refresh-token-rotated')
     expect(extended.session).toBeTruthy()
     expect(extended.session).not.toBe(first)
 
     // The next visit reads what the browser kept, and is too soon to extend again.
-    expect((await page.goto(PAGE))?.status()).toBe(404)
+    await expectRecognised(page)
     expect(await portalCookies(context)).toEqual(extended)
   })
 

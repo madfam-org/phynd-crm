@@ -206,6 +206,6 @@ limit is 100 req/min/IP — batch accordingly or run from multiple senders.
 
 | Var | Purpose |
 |---|---|
-| `PHYND_CONSENT_EVENTS_SECRET` | HMAC secret for `/api/v1/consent/**` (share with dhanam/karafiel/tezca per env) |
+| `PHYND_CONSENT_EVENTS_SECRET` | HMAC secret for `/api/v1/consent/**` (share with each calling product per env). madfam-site also derives the key of its opt-out links from it, so rotating it ends the links in emails already sent |
 | `RESEND_WEBHOOK_SECRET` | Svix `whsec_…` signing secret for `/api/webhooks/resend` |
 | `NEXT_PUBLIC_APP_URL` | Base for `confirm_url` links |

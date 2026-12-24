@@ -106,6 +106,16 @@ spec:
                   name: phynd-crm-lead-intake
                   key: PHYND_CRM_LEAD_INTAKE_SECRET
                   optional: true
+            # HMAC key for /api/v1/consent/** (consent and opt-outs). Only this
+            # key of phynd-crm-integration-secrets is loaded: its others still
+            # have hand-made duplicates below (see that file's header).
+            # Optional: without it the pod starts and those routes answer 503.
+            - name: PHYND_CONSENT_EVENTS_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: phynd-crm-integration-secrets
+                  key: PHYND_CONSENT_EVENTS_SECRET
+                  optional: true
           envFrom:
             - secretRef:
                 name: phynd-crm-secrets

@@ -77,8 +77,9 @@ operations repo:
   2026-11-16 review found no points-based scoring rules in production. What is open:
   [lead-intake plan](docs/LEAD_INTAKE_GAPS_AND_ENRICHMENT_2026-11-16.md), a P1 row in
   [`docs/ROADMAP.md`](docs/ROADMAP.md) § Pending work.
-- **Consent.** The consent capture API answers 503 while its secret is unset
-  ([`docs/CONSENT_API.md`](docs/CONSENT_API.md)); whether production sets it was not verified.
+- **Consent.** The consent API answers 503 while its secret is unset
+  ([`docs/CONSENT_API.md`](docs/CONSENT_API.md)). The production web Deployment loads it since December
+  2026. Its first callers are the opt-out page of madfam.io and Selva.
 - **Creator-census hand-off.** Built and off on both sides; the event is registered
   ([`docs/CENSUS_HANDOFF.md`](docs/CENSUS_HANDOFF.md)).
 - **Customer success.** A Dhanam money-received event marks the contact a customer and a failed

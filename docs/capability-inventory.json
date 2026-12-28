@@ -4,8 +4,8 @@
   "service": "phynd-crm",
   "owner": "phynd-crm",
   "coverage": "partial",
-  "source_revision": "064b445ec3ff9aa4b293cb53e011851d3e1f2aec",
-  "observed_at": "2026-12-09T18:16:40+00:00",
+  "source_revision": "0b5e573d769e5527c6bdcbc9f49b79b25d7fb903",
+  "observed_at": "2026-12-28T08:28:07+00:00",
   "capabilities": [
     {
       "id": "contacts",
@@ -13,7 +13,7 @@
       "job": "Revisar datos de contacto para dar seguimiento a una relación comercial.",
       "audience": "product_users",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/contacts/page.tsx",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/packages/api/src/routers/contacts.ts#L17-L99",
       "surfaces": [
         {
           "kind": "browser",
@@ -21,7 +21,9 @@
           "action": "read",
           "access": "authorized_workspace",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/contacts/page.tsx"
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/%28dashboard%29/contacts/page.tsx#L8-L19",
+          "first_action": "En Contactos, localiza el registro de la relación que te corresponde revisar.",
+          "setup": "Requiere una cuenta de personal vinculada al espacio autorizado del CRM."
         }
       ],
       "offers": []
@@ -32,7 +34,7 @@
       "job": "Identificar prospectos y consultar su seguimiento.",
       "audience": "product_users",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/leads/page.tsx",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/%28dashboard%29/leads/page.tsx#L10-L20",
       "surfaces": [
         {
           "kind": "browser",
@@ -40,7 +42,9 @@
           "action": "read",
           "access": "authorized_workspace",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/leads/page.tsx"
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/%28dashboard%29/leads/page.tsx#L10-L20",
+          "first_action": "En Prospectos, elige el registro que necesites consultar.",
+          "setup": "Requiere una cuenta de personal vinculada al espacio autorizado del CRM."
         }
       ],
       "offers": []
@@ -51,7 +55,7 @@
       "job": "Ver la distribución de oportunidades en el embudo comercial.",
       "audience": "product_users",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/pipeline/page.tsx",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/%28dashboard%29/pipeline/page.tsx#L32-L35",
       "surfaces": [
         {
           "kind": "browser",
@@ -59,7 +63,9 @@
           "action": "read",
           "access": "authorized_workspace",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/pipeline/page.tsx"
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/%28dashboard%29/pipeline/page.tsx#L50-L54",
+          "first_action": "Selecciona el embudo y compara las oportunidades de cada etapa.",
+          "setup": "Requiere una cuenta de personal vinculada al espacio autorizado del CRM."
         }
       ],
       "offers": []
@@ -70,7 +76,7 @@
       "job": "Examinar campañas de comunicación del espacio comercial.",
       "audience": "product_users",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/campaigns/page.tsx",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/%28dashboard%29/campaigns/page.tsx#L14-L16",
       "surfaces": [
         {
           "kind": "browser",
@@ -78,7 +84,9 @@
           "action": "read",
           "access": "authorized_workspace",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/campaigns/page.tsx"
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/%28dashboard%29/campaigns/page.tsx#L78-L81",
+          "first_action": "Revisa la lista de campañas y su estado. La consulta no autoriza envíos.",
+          "setup": "Requiere una cuenta de personal vinculada al espacio autorizado del CRM."
         }
       ],
       "offers": []
@@ -89,7 +97,7 @@
       "job": "Consultar el registro de actividad comercial.",
       "audience": "product_users",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/activities/page.tsx",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/%28dashboard%29/activities/page.tsx#L7-L15",
       "surfaces": [
         {
           "kind": "browser",
@@ -97,7 +105,9 @@
           "action": "read",
           "access": "authorized_workspace",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/activities/page.tsx"
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/%28dashboard%29/activities/page.tsx#L7-L15",
+          "first_action": "Abre la tabla de actividades para revisar el historial disponible.",
+          "setup": "Requiere una cuenta de personal vinculada al espacio autorizado del CRM."
         }
       ],
       "offers": []
@@ -108,7 +118,7 @@
       "job": "Localizar cotizaciones y revisar su detalle.",
       "audience": "product_users",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/quotes/page.tsx",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/%28dashboard%29/quotes/%5Bid%5D/page.tsx#L28-L34",
       "surfaces": [
         {
           "kind": "browser",
@@ -116,7 +126,9 @@
           "action": "read",
           "access": "authorized_workspace",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/quotes/page.tsx"
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/%28dashboard%29/quotes/page.tsx#L7-L15",
+          "first_action": "Abre la cotización en la tabla y revisa su estado y sus vínculos disponibles.",
+          "setup": "Requiere una cuenta de personal vinculada al espacio autorizado del CRM."
         }
       ],
       "offers": []
@@ -127,7 +139,7 @@
       "job": "Consultar la base de consentimiento antes de una comunicación.",
       "audience": "product_users",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/api/v1/consent/check/route.ts",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/packages/api/src/routers/consent.ts",
       "surfaces": [
         {
           "kind": "api",
@@ -135,7 +147,8 @@
           "action": "read",
           "access": "authorized_service",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/api/v1/consent/check/route.ts"
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/api/v1/consent/check/route.ts#L55-L64",
+          "setup": "Solo para servicios autorizados. Comprueba el resultado para el identificador y el canal. Una exclusión prevalece incluso con consentimiento otorgado."
         }
       ],
       "offers": []
@@ -146,7 +159,7 @@
       "job": "Consultar la supresión registrada para el identificador antes de enviar un mensaje.",
       "audience": "product_users",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/api/v1/consent/suppression/check/route.ts",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/api/v1/consent/suppression/check/route.ts#L57-L62",
       "surfaces": [
         {
           "kind": "api",
@@ -154,7 +167,8 @@
           "action": "read",
           "access": "authorized_service",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/api/v1/consent/suppression/check/route.ts"
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/api/v1/consent/suppression/check/route.ts#L57-L62",
+          "setup": "Solo para servicios autorizados. La ausencia de una exclusión no demuestra consentimiento ni autoriza un envío."
         }
       ],
       "offers": []
@@ -165,7 +179,7 @@
       "job": "Instalar los servicios del CRM en infraestructura propia mediante la composición de producción.",
       "audience": "deployment_operator",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/docker/docker-compose.prod.yml",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/AGENTS.md#L430-L433",
       "surfaces": [
         {
           "kind": "cli",
@@ -173,7 +187,8 @@
           "access": "deployment_operator",
           "action": "write",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/docker/docker-compose.prod.yml"
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/docker/docker-compose.prod.yml#L1-L88",
+          "setup": "La composición reúne web, procesamiento en segundo plano, PostgreSQL y Redis. El operador debe revisar la configuración y aprobar el despliegue por separado."
         }
       ],
       "offers": []
@@ -184,7 +199,7 @@
       "job": "Abrir las pestañas del cliente para leer información de los proveedores conectados.",
       "audience": "authorized_workspace",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/clients/%5Bid%5D/federation-tabs.tsx",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/%28dashboard%29/clients/%5Bid%5D/page.tsx#L112-L119",
       "surfaces": [
         {
           "kind": "browser",
@@ -192,7 +207,9 @@
           "access": "authorized_workspace",
           "action": "read",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/%28dashboard%29/clients/%5Bid%5D/federation-tabs.tsx"
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/%28dashboard%29/clients/%5Bid%5D/federation-tabs.tsx#L44-L53",
+          "first_action": "Abre la ficha del cliente y consulta las pestañas disponibles para los proveedores habilitados.",
+          "setup": "Requiere una cuenta de personal vinculada al espacio autorizado del CRM. Un proveedor sin conexión puede aparecer como no disponible."
         }
       ],
       "offers": []
@@ -203,7 +220,7 @@
       "job": "Consultar la información compartida con el cliente mediante el acceso al portal.",
       "audience": "portal_grant",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/portal/%5BengagementId%5D/page.tsx",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/portal/%5BengagementId%5D/page.tsx#L86-L89",
       "surfaces": [
         {
           "kind": "browser",
@@ -211,7 +228,9 @@
           "access": "portal_grant",
           "action": "read",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/portal/%5BengagementId%5D/page.tsx"
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/portal/%5BengagementId%5D/page.tsx#L57-L64",
+          "first_action": "Abre el enlace autorizado de tu colaboración y consulta los elementos compartidos.",
+          "setup": "El portal verifica la sesión y el acceso vigente a esa colaboración."
         }
       ],
       "offers": []
@@ -222,7 +241,7 @@
       "job": "Registrar la aceptación de un entregable desde el portal del cliente.",
       "audience": "portal_grant",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/portal/%5BengagementId%5D/signoff/route.ts",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/portal/%5BengagementId%5D/signoff/route.ts#L65-L78",
       "surfaces": [
         {
           "kind": "api",
@@ -230,7 +249,91 @@
           "access": "portal_grant",
           "action": "write",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/064b445ec3ff9aa4b293cb53e011851d3e1f2aec/apps/web/src/app/portal/%5BengagementId%5D/signoff/route.ts"
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/portal/%5BengagementId%5D/signoff/route.ts#L14-L25",
+          "setup": "Solo para quien tiene acceso vigente a la colaboración. Verifica el entregable correspondiente antes de aceptar."
+        }
+      ],
+      "offers": []
+    },
+    {
+      "id": "quote-orders",
+      "label": "Localizar los pedidos de una cotización",
+      "job": "Recorrer los pedidos vinculados a una cotización y volver desde el pedido a la cotización de origen, cuando exista la relación.",
+      "audience": "authorized_workspace",
+      "lifecycle": "implemented",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/%28dashboard%29/quotes/%5Bid%5D/page.tsx#L28-L34",
+      "surfaces": [
+        {
+          "kind": "browser",
+          "entry": "https://phynd.app/quotes/{id}",
+          "action": "read",
+          "access": "authorized_workspace",
+          "observed": "source_reviewed",
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/%28dashboard%29/quotes/%5Bid%5D/page.tsx#L99-L114",
+          "first_action": "En el detalle de la cotización, abre un pedido de la sección de pedidos relacionados.",
+          "setup": "Requiere una cuenta de personal vinculada al espacio autorizado del CRM. Una cotización puede no tener pedidos vinculados."
+        },
+        {
+          "kind": "browser",
+          "entry": "https://phynd.app/orders/{id}",
+          "action": "read",
+          "access": "authorized_workspace",
+          "observed": "source_reviewed",
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/%28dashboard%29/orders/%5Bid%5D/page.tsx#L116-L121",
+          "first_action": "En el detalle del pedido, abre el enlace de la cotización de origen si aparece.",
+          "setup": "Requiere una cuenta de personal vinculada al espacio autorizado del CRM."
+        }
+      ],
+      "offers": []
+    },
+    {
+      "id": "open-cases",
+      "label": "Consultar casos pendientes",
+      "job": "Localizar casos sin resolver registrados por el personal y revisar sus fechas límite.",
+      "audience": "authorized_workspace",
+      "lifecycle": "implemented",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/packages/api/src/routers/cases.ts#L14-L29",
+      "surfaces": [
+        {
+          "kind": "browser",
+          "entry": "https://phynd.app/cases",
+          "action": "read",
+          "access": "authorized_workspace",
+          "observed": "source_reviewed",
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/%28dashboard%29/cases/page.tsx#L5-L17",
+          "first_action": "Abre Casos y revisa las solicitudes pendientes.",
+          "setup": "Requiere una cuenta de personal vinculada al espacio autorizado del CRM. La lista inicial solicita hasta 200 casos sin resolver."
+        }
+      ],
+      "offers": []
+    },
+    {
+      "id": "engagement-context",
+      "label": "Revisar una colaboración",
+      "job": "Consultar el estado de la colaboración, el contacto asociado y la oportunidad relacionada, si existe.",
+      "audience": "authorized_workspace",
+      "lifecycle": "implemented",
+      "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/%28dashboard%29/engagements/%5Bid%5D/page.tsx#L28-L36",
+      "surfaces": [
+        {
+          "kind": "browser",
+          "entry": "https://phynd.app/engagements",
+          "action": "read",
+          "access": "authorized_workspace",
+          "observed": "source_reviewed",
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/%28dashboard%29/engagements/page.tsx#L7-L17",
+          "first_action": "Abre la lista de colaboraciones y selecciona la que vas a revisar.",
+          "setup": "Requiere una cuenta de personal vinculada al espacio autorizado del CRM."
+        },
+        {
+          "kind": "browser",
+          "entry": "https://phynd.app/engagements/{id}",
+          "action": "read",
+          "access": "authorized_workspace",
+          "observed": "source_reviewed",
+          "evidence_url": "https://github.com/madfam-org/phynd-crm/blob/0b5e573d769e5527c6bdcbc9f49b79b25d7fb903/apps/web/src/app/%28dashboard%29/engagements/%5Bid%5D/page.tsx#L63-L71",
+          "first_action": "En la ficha interna, revisa el estado y la relación con el contacto.",
+          "setup": "Requiere una cuenta de personal vinculada al espacio autorizado del CRM. El acceso al portal del cliente se verifica por separado."
         }
       ],
       "offers": []

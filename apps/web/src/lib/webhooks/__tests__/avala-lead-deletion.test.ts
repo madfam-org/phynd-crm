@@ -8,19 +8,21 @@ import { type AvalaLeadDeletionStore, propagateAvalaLeadDeletion } from '../aval
 /**
  * In-memory store: CRM leads with the Avala lead they came from, the contacts
  * that keep themselves for another reason, intake notes and pending tasks per
- * lead, and stored capture events per Avala lead.
+ * lead, and yeses to news and stored capture events per Avala lead.
  */
 function fakeStore(input: {
   leads: Array<{ leadId: string; contactId: string | null; avalaLeadId: string }>
   keptContacts?: string[]
   notes?: Record<string, number>
   tasks?: Record<string, number>
+  consents?: Record<string, number>
   captureEvents?: Record<string, number>
 }) {
   const deletedLeads = new Set<string>()
   const deletedContacts = new Set<string>()
   const notes = { ...input.notes }
   const tasks = { ...input.tasks }
+  const consents = { ...input.consents }
   const events = { ...input.captureEvents }
   const calls: string[] = []
 
@@ -53,6 +55,11 @@ function fakeStore(input: {
       calls.push(`contact:${contactId}`)
       deletedContacts.add(contactId)
     },
+    async endNewsConsent(avalaLeadId) {
+      const count = consents[avalaLeadId] ?? 0
+      consents[avalaLeadId] = 0
+      return count
+    },
     async redactCaptureEvents(avalaLeadId) {
       const count = events[avalaLeadId] ?? 0
       events[avalaLeadId] = 0
@@ -63,11 +70,12 @@ function fakeStore(input: {
 }
 
 describe('propagateAvalaLeadDeletion', () => {
-  it('deletes the lead, its intake note and task, the contact, and redacts the capture', async () => {
+  it('deletes the lead, its note and task and the contact, ends its yes and redacts the capture', async () => {
     const { store, calls } = fakeStore({
       leads: [{ leadId: 'lead-1', contactId: 'contact-1', avalaLeadId: 'avala-1' }],
       notes: { 'lead-1': 1 },
       tasks: { 'lead-1': 1 },
+      consents: { 'avala-1': 1, 'avala-other': 1 },
       captureEvents: { 'avala-1': 1 },
     })
 
@@ -79,6 +87,7 @@ describe('propagateAvalaLeadDeletion', () => {
       contactsKept: 0,
       notesDeleted: 1,
       tasksDeleted: 1,
+      consentsEnded: 1,
       eventsRedacted: 1,
     })
     // The contact check excludes the lead being deleted.
@@ -121,6 +130,7 @@ describe('propagateAvalaLeadDeletion', () => {
     const { store } = fakeStore({
       leads: [{ leadId: 'lead-1', contactId: 'contact-1', avalaLeadId: 'avala-1' }],
       notes: { 'lead-1': 1 },
+      consents: { 'avala-1': 1 },
       captureEvents: { 'avala-1': 1 },
     })
     await propagateAvalaLeadDeletion(store, 'avala-1')
@@ -133,14 +143,20 @@ describe('propagateAvalaLeadDeletion', () => {
       contactsKept: 0,
       notesDeleted: 0,
       tasksDeleted: 0,
+      consentsEnded: 0,
       eventsRedacted: 0,
     })
   })
 
-  it('still redacts the stored capture when no CRM lead exists', async () => {
-    const { store } = fakeStore({ leads: [], captureEvents: { 'avala-1': 1 } })
+  it('still ends the yes and redacts the stored capture when no CRM lead exists', async () => {
+    const { store } = fakeStore({
+      leads: [],
+      consents: { 'avala-1': 1 },
+      captureEvents: { 'avala-1': 1 },
+    })
     const result = await propagateAvalaLeadDeletion(store, 'avala-1')
     expect(result.leadsDeleted).toBe(0)
+    expect(result.consentsEnded).toBe(1)
     expect(result.eventsRedacted).toBe(1)
   })
 })

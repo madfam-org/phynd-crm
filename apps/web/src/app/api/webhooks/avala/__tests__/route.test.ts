@@ -44,6 +44,13 @@ vi.mock('@/lib/webhooks/lead-acknowledgement', async (importOriginal) => ({
   acknowledgeLead: (...args: unknown[]) => mockAcknowledgeLead(...args),
 }))
 
+// What counts as a yes and what it writes: lib/webhooks/__tests__/
+// avala-news-consent.test.ts and news-consent-postgres.integration.test.ts.
+const mockRecordNewsConsent = vi.fn().mockResolvedValue(false)
+vi.mock('@/lib/webhooks/avala-news-consent', () => ({
+  recordAvalaNewsConsent: (...args: unknown[]) => mockRecordNewsConsent(...args),
+}))
+
 vi.mock('@/lib/webhooks/avala-lead-deletion', () => ({
   propagateAvalaLeadDeletion: (...args: unknown[]) => mockPropagateDeletion(...args),
   createAvalaLeadDeletionStore: (ctx: unknown) => mockCreateDeletionStore(ctx),
@@ -60,7 +67,15 @@ const mockUpdateSet = vi.fn(() => ({
 
 /** Result of each `select … limit 1`: the dedup check, then the deleted-lead check. */
 const mockSelectLimit = vi.fn().mockResolvedValue([])
-const mockTx = { tx: true }
+const mockTx = {
+  tx: true,
+  insert: vi.fn(() => ({
+    values: vi.fn((value: Record<string, unknown>) => {
+      state.insertedWebhookEvents.push(value)
+      return Promise.resolve()
+    }),
+  })),
+}
 
 const mockDb = {
   select: vi.fn(() => ({
@@ -221,6 +236,7 @@ beforeEach(() => {
   mockAcknowledgeLead.mockClear()
   mockPropagateDeletion.mockClear()
   mockCreateDeletionStore.mockClear()
+  mockRecordNewsConsent.mockReset().mockResolvedValue(false)
 })
 
 afterEach(() => {
@@ -374,12 +390,26 @@ describe('POST /api/webhooks/avala', () => {
 
   it('ignores a replayed capture of a lead Avala already deleted', async () => {
     // not seen as this event, but an avala.lead.deleted for the lead exists
-    mockSelectLimit.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'deleted' }])
+    mockSelectLimit.mockResolvedValueOnce([]).mockResolvedValue([{ id: 'deleted' }])
     const res = await POST(signedRequest(JSON.stringify(makeLeadEvent())))
     expect(res.status).toBe(200)
     expect(mockCreateContact).not.toHaveBeenCalled()
     expect(mockCreateLead).not.toHaveBeenCalled()
+    // Its record is stored and redacted in one transaction.
     expect(state.insertedWebhookEvents).toHaveLength(1)
+    expect(mockTx.insert).toHaveBeenCalledTimes(1)
+    expect(mockPropagateDeletion).toHaveBeenCalledWith(expect.anything(), 'lead-1')
+  })
+
+  it('deletes again when the deletion was processed while the capture was being stored', async () => {
+    mockSelectLimit
+      .mockResolvedValueOnce([]) // not seen
+      .mockResolvedValueOnce([]) // not deleted yet
+      .mockResolvedValue([{ id: 'deleted' }]) // deleted by the time it is recorded
+    const res = await POST(signedRequest(JSON.stringify(makeLeadEvent())))
+    expect(res.status).toBe(200)
+    expect(mockCreateLead).toHaveBeenCalledTimes(1)
+    expect(mockPropagateDeletion).toHaveBeenCalledWith(expect.anything(), 'lead-1')
   })
 
   it('propagates avala.lead.deleted in one transaction, by the Avala lead id', async () => {
@@ -440,5 +470,36 @@ describe('POST /api/webhooks/avala', () => {
     )
     expect(res.status).toBe(500)
     expect(state.insertedWebhookEvents).toHaveLength(0)
+  })
+
+  it('hands the consent block over with the contact, once per event', async () => {
+    const event = makeLeadEvent()
+    await POST(signedRequest(JSON.stringify(event)))
+    expect(mockRecordNewsConsent).toHaveBeenCalledTimes(1)
+    expect(mockRecordNewsConsent).toHaveBeenCalledWith(expect.objectContaining({ db: mockDb }), {
+      payload: event.payload,
+      email: 'lead@example.com',
+      contactId: 'contact-1',
+      eventId: 'avala:lead.captured:lead:lead-1:v1',
+      occurredAt: '2026-05-26T12:00:00.000Z',
+    })
+
+    mockSelectLimit.mockResolvedValueOnce([{ id: 'prior' }])
+    await POST(signedRequest(JSON.stringify(event)))
+    expect(mockRecordNewsConsent).toHaveBeenCalledTimes(1)
+  })
+
+  it('stores no lead when the consent cannot be recorded, so the retry starts clean', async () => {
+    mockRecordNewsConsent.mockRejectedValueOnce(new Error('db down'))
+    const res = await POST(signedRequest(JSON.stringify(makeLeadEvent())))
+    expect(res.status).toBe(500)
+    expect(mockCreateLead).not.toHaveBeenCalled()
+    expect(state.insertedWebhookEvents).toHaveLength(0)
+  })
+
+  it('records no consent for a lead Avala already deleted', async () => {
+    mockSelectLimit.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'deleted' }])
+    await POST(signedRequest(JSON.stringify(makeLeadEvent())))
+    expect(mockRecordNewsConsent).not.toHaveBeenCalled()
   })
 })

@@ -75,6 +75,8 @@ vi.mock('@phynd/db/schema', () => ({
   consentRecords: {
     identifier: 'consent_records.identifier',
     channel: 'consent_records.channel',
+    product: 'consent_records.product',
+    deletedAt: 'consent_records.deleted_at',
     status: 'consent_records.status',
   },
   suppressionEntries: {

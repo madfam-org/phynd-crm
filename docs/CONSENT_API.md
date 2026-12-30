@@ -21,10 +21,25 @@ REST endpoints below. Staff and Selva-agent access goes through the tRPC
 
 ## Model
 
-- **Consent records** are scoped per `(identifier, channel)`:
+- **Consent records** are scoped per `(identifier, channel, product, reference)`:
   - `identifier`: lowercase email (channel `email`) or E.164 phone
     (channels `sms`, `whatsapp`).
+  - `product`: `all` is the person's general answer, and the only one these
+    endpoints read and write. A product key (the SKU prefix, e.g. `avala`) is a
+    yes whose words name that product alone. It opens only that product's
+    campaigns, never changes the general answer, and `/consent/check` does not
+    count it. Today only the Avala webhook receiver records one.
+  - `reference`: what a yes to one product came with (the Avala lead id), so a
+    person can have several and each ends on its own. Empty on the general
+    answer.
+  - `deleted_at`: set when the source deleted what the yes came with
+    (`avala.lead.deleted`). The record is then **blocked**: no send, check or
+    audience count reads it, and it stays only as proof that emails already
+    sent were asked for. A withdrawal is never blocked. The accepted term is up
+    to ten years; no job in this repo erases these records yet.
   - `status`: `granted` | `revoked` | `pending_double_opt_in`.
+  - A withdrawal (`revoke`) covers every product: it also revokes each yes to a
+    single product.
   - Every transition appends a `consent_audit` row (action, previous/new
     status, source, evidence, actor).
 - **Suppression list** entries are per `(identifier, channel)` with
@@ -33,10 +48,12 @@ REST endpoints below. Staff and Selva-agent access goes through the tRPC
   entry, and the campaign send gate checks suppression first.
 - **Send-gate precedence** (campaign-send-gate.ts):
   1. suppression entry (channel or `all`) → blocked (`suppressed`)
-  2. channel consent record `granted` → allowed; `revoked` /
+  2. a live yes to the campaign's own product (prefix of its SKU key:
+     `avala__issuer` → `avala`) → allowed
+  3. general channel consent record `granted` → allowed; `revoked` /
      `pending_double_opt_in` → blocked
-  3. no consent record → legacy `contacts.marketingConsent` boolean fallback
-  4. existing gates unchanged: contact deleted, lead unsubscribed,
+  4. no consent record → legacy `contacts.marketingConsent` boolean fallback
+  5. existing gates unchanged: contact deleted, lead unsubscribed,
      missing email/phone, Tulana GA-readiness (campaigns.service.ts)
 
 ## Authentication

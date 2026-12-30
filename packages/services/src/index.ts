@@ -29,6 +29,7 @@ export {
   type ResendWebhookEvent,
 } from './campaigns/campaign-email-event.service'
 export {
+  campaignProduct,
   checkCampaignSendEligibility,
   consentChannelForOutreach,
   evaluateContactEligibility,
@@ -36,11 +37,13 @@ export {
   type ConsentGateInput,
 } from './campaigns/campaign-send-gate'
 export {
+  CONSENT_ALL_PRODUCTS,
   ConsentService,
   type CaptureConsentInput,
   type CaptureConsentResult,
   type ConsentPermission,
   type ConsentRecord,
+  type ProductGrant,
 } from './consent/consent.service'
 export {
   CONSENT_ACTIONS,

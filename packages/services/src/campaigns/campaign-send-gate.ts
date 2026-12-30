@@ -17,7 +17,7 @@ export type CampaignSendEligibility = {
  * gate falls back to the legacy `contacts.marketingConsent` boolean only.
  */
 export type ConsentGateInput = {
-  /** Current channel-scoped consent record status, or null when none exists. */
+  /** Status of the consent record that covers the campaign, or null when none exists. */
   consentStatus: 'granted' | 'revoked' | 'pending_double_opt_in' | null
   /** Matching suppression-list entries (channel or 'all'). */
   suppressionReasons: string[]
@@ -44,6 +44,15 @@ export function consentChannelForOutreach(channel: string): ConsentChannel {
   if (normalized === 'sms' || normalized === 'phone') return 'sms'
   if (normalized === 'whatsapp') return 'whatsapp'
   return 'email'
+}
+
+/**
+ * The product a campaign speaks for: the prefix of its SKU key
+ * (`avala__issuer` → `avala`). Null without a SKU of that form; a yes to a
+ * single product then never counts for the campaign.
+ */
+export function campaignProduct(skuKey: string | null | undefined): string | null {
+  return /^([a-z0-9]+(?:[-_][a-z0-9]+)*)__/.exec(skuKey?.toLowerCase() ?? '')?.[1] ?? null
 }
 
 export function evaluateContactEligibility(
@@ -132,7 +141,11 @@ export async function checkCampaignSendEligibility(
   if (identifier) {
     const consentService = new ConsentService(ctx)
     const suppressionService = new SuppressionService(ctx)
-    const record = await consentService.getConsent(identifier, consentChannel)
+    const record = await consentService.getConsentForProduct(
+      identifier,
+      consentChannel,
+      campaignProduct(campaign.skuKey),
+    )
     const suppression = await suppressionService.check(identifier, consentChannel)
     consentGate = {
       consentStatus: (record?.status as ConsentGateInput['consentStatus']) ?? null,

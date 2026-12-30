@@ -18,6 +18,8 @@ function makeConsentRecord(overrides: Record<string, unknown> = {}) {
     id: 'consent-001',
     identifier: 'persona@example.mx',
     channel: 'email',
+    product: 'all',
+    reference: '',
     status: 'pending_double_opt_in',
     source: 'dhanam_signup_form',
     evidence: null,
@@ -136,7 +138,102 @@ describe('ConsentService.capture', () => {
 
     expect(result.record.status).toBe('revoked')
     expect(result.doubleOptIn).toBeUndefined()
-    expect(ctx.mockDb.update).toHaveBeenCalledTimes(1)
+    // The general record, then any yes to a single product (none here).
+    expect(ctx.mockDb.update).toHaveBeenCalledTimes(2)
+    expect(ctx.mockDb.insert).toHaveBeenCalledTimes(1)
+  })
+
+  it('a revoke withdraws, and audits, each yes to a single product', async () => {
+    const ctx = createTestContext()
+    sequenceResults(ctx.mockDb, [
+      [], // getConsent: no general record
+      [], // contact lookup by email
+      [makeConsentRecord({ status: 'revoked', revokedAt: new Date() })], // insert .returning()
+      [], // audit insert
+      [{ id: 'consent-avala' }], // product yeses withdrawn
+      [], // their audit insert
+    ])
+    await new ConsentService(ctx).capture({
+      identifier: 'persona@example.mx',
+      channel: 'email',
+      action: 'revoke',
+      source: 'karafiel_settings',
+      actor: 'service:karafiel',
+    })
+    expect(ctx.mockDb._qb.values).toHaveBeenLastCalledWith([
+      expect.objectContaining({
+        consentRecordId: 'consent-avala',
+        action: 'revoke',
+        previousStatus: 'granted',
+        newStatus: 'revoked',
+        source: 'karafiel_settings',
+        actor: 'service:karafiel',
+      }),
+    ])
+  })
+
+  it('a grant for one product is stored apart from the general answer', async () => {
+    const ctx = createTestContext()
+    sequenceResults(ctx.mockDb, [
+      [], // no yes with that lead yet
+      [], // no withdrawal
+      [], // contact lookup by email
+      [makeConsentRecord({ product: 'avala', status: 'granted' })], // insert .returning()
+      [], // audit insert
+    ])
+    const result = await new ConsentService(ctx).capture({
+      identifier: 'persona@example.mx',
+      channel: 'email',
+      only: { product: 'avala', reference: 'lead-1' },
+      action: 'grant',
+      source: 'avala_form',
+    })
+    expect(result.record.product).toBe('avala')
+    expect(ctx.mockDb.update).not.toHaveBeenCalled()
+    expect(ctx.mockDb._qb.values).toHaveBeenCalledWith(
+      expect.objectContaining({ product: 'avala', reference: 'lead-1', status: 'granted' }),
+    )
+  })
+
+  it('a grant for one product older than the general withdrawal changes nothing', async () => {
+    const withdrawn = makeConsentRecord({
+      status: 'revoked',
+      revokedAt: new Date('2026-07-02T12:00:00Z'),
+    })
+    const ctx = createTestContext()
+    sequenceResults(ctx.mockDb, [[], [withdrawn]])
+    const result = await new ConsentService(ctx).capture({
+      identifier: 'persona@example.mx',
+      channel: 'email',
+      only: { product: 'avala', reference: 'lead-1' },
+      action: 'grant',
+      source: 'avala_form',
+      occurredAt: new Date('2026-07-02T11:59:00Z'),
+    })
+    expect(result).toEqual({ record: withdrawn })
+    expect(ctx.mockDb.transaction).not.toHaveBeenCalled()
+  })
+
+  it('refuses a grant for one product that is not one, or that comes with nothing', async () => {
+    const avala = { product: 'avala', reference: 'lead-1' }
+    for (const [action, only] of [
+      ['revoke', avala],
+      ['request_double_opt_in', avala],
+      ['grant', { ...avala, reference: '' }],
+      ['grant', { ...avala, product: 'all' }],
+    ] as const) {
+      const ctx = createTestContext()
+      await expect(
+        new ConsentService(ctx).capture({
+          identifier: 'persona@example.mx',
+          channel: 'email',
+          only,
+          action,
+          source: 'synthetic',
+        }),
+      ).rejects.toBeInstanceOf(ValidationError)
+      expect(ctx.mockDb.transaction).not.toHaveBeenCalled()
+    }
   })
 
   it('revoke with no prior record creates a durable opt-out tombstone', async () => {
@@ -281,5 +378,33 @@ describe('double-opt-in token helpers', () => {
     expect(tokenHash).toBe(hashDoubleOptInToken(token))
     expect(tokenHash).not.toContain(token)
     expect(tokenHash).toMatch(/^[0-9a-f]{64}$/)
+  })
+})
+
+describe('ConsentService.endProductGrants', () => {
+  const only = { product: 'avala', reference: 'lead-1' }
+  const by = { source: 'avala_lead_deleted', actor: 'service:avala' }
+
+  it('blocks the yes that came with it and audits why', async () => {
+    const ctx = createTestContext()
+    sequenceResults(ctx.mockDb, [[{ id: 'consent-avala' }], []])
+    expect(await new ConsentService(ctx).endProductGrants(only, by)).toBe(1)
+    expect(ctx.mockDb._qb.set).toHaveBeenCalledWith({ deletedAt: expect.any(Date) })
+    expect(ctx.mockDb._qb.values).toHaveBeenCalledWith([
+      {
+        consentRecordId: 'consent-avala',
+        action: 'delete',
+        previousStatus: 'granted',
+        newStatus: 'deleted',
+        ...by,
+      },
+    ])
+  })
+
+  it('writes nothing when there is no such yes', async () => {
+    const ctx = createTestContext()
+    sequenceResults(ctx.mockDb, [[]])
+    expect(await new ConsentService(ctx).endProductGrants(only, by)).toBe(0)
+    expect(ctx.mockDb.insert).not.toHaveBeenCalled()
   })
 })

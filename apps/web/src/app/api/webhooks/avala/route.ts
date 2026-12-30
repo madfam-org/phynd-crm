@@ -10,6 +10,7 @@ import {
   createAvalaLeadDeletionStore,
   propagateAvalaLeadDeletion,
 } from '@/lib/webhooks/avala-lead-deletion'
+import { recordAvalaNewsConsent } from '@/lib/webhooks/avala-news-consent'
 import { openFirstContactTask, resolveIntakeLeadOwner } from '@/lib/webhooks/first-contact'
 import { acknowledgeLead, avalaLeadAskedForContact } from '@/lib/webhooks/lead-acknowledgement'
 import { notifyNewLead } from '@/lib/webhooks/lead-intake'
@@ -147,14 +148,35 @@ async function hasSeenEvent(eventId: string): Promise<boolean> {
 }
 
 async function recordWebhookEvent(event: AvalaWebhookEnvelope): Promise<void> {
-  await getDb()
-    .insert(webhookEvents)
-    .values({
-      provider: 'avala',
-      eventType: event.event_type ?? 'unknown',
-      payload: event as unknown as Record<string, unknown>,
-      processedAt: new Date(),
-    })
+  const row = {
+    provider: 'avala',
+    eventType: event.event_type ?? 'unknown',
+    payload: event as unknown as Record<string, unknown>,
+    processedAt: new Date(),
+  }
+  const capturedLeadId =
+    event.event_type === 'avala.lead.captured'
+      ? readString(readObject(event.payload?.lead).id)
+      : undefined
+  if (!capturedLeadId || !(await wasDeletedInAvala(capturedLeadId))) {
+    await getDb().insert(webhookEvents).values(row)
+    return
+  }
+  // Avala deleted the lead before this capture arrived, or while it was being
+  // stored: the deletion runs again, over this record too.
+  await getDb().transaction(async (tx) => {
+    await tx.insert(webhookEvents).values(row)
+    await deleteAvalaLead(tx, capturedLeadId)
+  })
+}
+
+type Transaction = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0]
+
+function deleteAvalaLead(tx: Transaction, avalaLeadId: string) {
+  return propagateAvalaLeadDeletion(
+    createAvalaLeadDeletionStore(withTransaction(createAvalaContext(), tx)),
+    avalaLeadId,
+  )
 }
 
 function createAvalaContext(): PhyndServiceContext {
@@ -202,10 +224,11 @@ async function processAvalaEvent(event: AvalaWebhookEnvelope): Promise<void> {
 }
 
 /**
- * A lead from an Avala form: contact, lead (with owner and attribution), the
- * prospect's message and context as a note on the lead, the visitor session
- * and conversion, a first-contact task and one notification email. The note,
- * task and email are written after the lead; the email is best effort.
+ * A lead from an Avala form: contact, the person's yes to news by email when
+ * they gave one, lead (with owner and attribution), the prospect's message and
+ * context as a note on the lead, the visitor session and conversion, a
+ * first-contact task and one notification email. The note, task and email are
+ * written after the lead; the email is best effort.
  */
 async function handleLeadCaptured(
   ctx: PhyndServiceContext,
@@ -229,6 +252,16 @@ async function handleLeadCaptured(
     name: readString(lead.name) ?? email.split('@')[0] ?? email,
     phone: readString(lead.phone),
     company: readString(lead.company),
+  })
+
+  // Before the lead: if this fails the event answers 500 with no lead stored,
+  // so Avala's retry does not create a second one.
+  const newsConsent = await recordAvalaNewsConsent(ctx, {
+    payload,
+    email,
+    contactId: contact.id,
+    eventId: event.event_id ?? '',
+    occurredAt: event.occurred_at,
   })
 
   const ownerId = await resolveIntakeLeadOwner(ctx.db, logger, {
@@ -306,6 +339,7 @@ async function handleLeadCaptured(
       leadId: crmLead.id,
       hasMessage: context.message !== undefined,
       owned: ownerId !== null,
+      newsConsent,
     },
     'Avala lead captured',
   )
@@ -353,12 +387,7 @@ async function handleLeadDeleted(
     return
   }
 
-  const result = await getDb().transaction((tx) =>
-    propagateAvalaLeadDeletion(
-      createAvalaLeadDeletionStore(withTransaction(createAvalaContext(), tx)),
-      avalaLeadId,
-    ),
-  )
+  const result = await getDb().transaction((tx) => deleteAvalaLead(tx, avalaLeadId))
   logger.info({ event_id: event.event_id, ...result }, 'Avala lead deletion propagated')
 }
 

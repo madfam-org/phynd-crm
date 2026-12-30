@@ -92,6 +92,7 @@ A review on 2026-11-16 read every lead in production against the code that creat
 
 - A deletion request honoured in Avala leaves the CRM copy. Accept a sender event (for Avala: `avala.lead.deleted`) that soft-deletes the CRM lead, and suppresses the contact when it has no other source. The sender side is tracked in Avala's docs.
 - **Built (2026-11-27):** `avala.lead.deleted` soft-deletes the lead, deletes its Avala note and pending first-contact task, soft-deletes the contact when nothing else keeps it, and strips the prospect's data from the stored capture record. No suppression entry is written (suppression is a marketing opt-out, not a deletion). Soft delete keeps the contact row's fields; a hard purge is not part of the CRM's deletion semantics today.
+- **Extended (2026-12-30, migration `0025`):** the yes to Avala's news that came with the lead ends too. Its record stays, marked `deleted_at`, only as proof of consent: nothing that sends reads it. A yes from another lead or source, a withdrawal, a suppression and an unsubscribe stay. A capture that arrives after its deletion is stored without the prospect's data. Still open: no job erases what is kept once its term ends, and a capture and its deletion processed within the same milliseconds may miss each other. Model: [`CONSENT_API.md`](CONSENT_API.md).
 
 ## 3. Data enrichment
 

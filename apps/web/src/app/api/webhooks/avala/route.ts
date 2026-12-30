@@ -148,14 +148,35 @@ async function hasSeenEvent(eventId: string): Promise<boolean> {
 }
 
 async function recordWebhookEvent(event: AvalaWebhookEnvelope): Promise<void> {
-  await getDb()
-    .insert(webhookEvents)
-    .values({
-      provider: 'avala',
-      eventType: event.event_type ?? 'unknown',
-      payload: event as unknown as Record<string, unknown>,
-      processedAt: new Date(),
-    })
+  const row = {
+    provider: 'avala',
+    eventType: event.event_type ?? 'unknown',
+    payload: event as unknown as Record<string, unknown>,
+    processedAt: new Date(),
+  }
+  const capturedLeadId =
+    event.event_type === 'avala.lead.captured'
+      ? readString(readObject(event.payload?.lead).id)
+      : undefined
+  if (!capturedLeadId || !(await wasDeletedInAvala(capturedLeadId))) {
+    await getDb().insert(webhookEvents).values(row)
+    return
+  }
+  // Avala deleted the lead before this capture arrived, or while it was being
+  // stored: the deletion runs again, over this record too.
+  await getDb().transaction(async (tx) => {
+    await tx.insert(webhookEvents).values(row)
+    await deleteAvalaLead(tx, capturedLeadId)
+  })
+}
+
+type Transaction = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0]
+
+function deleteAvalaLead(tx: Transaction, avalaLeadId: string) {
+  return propagateAvalaLeadDeletion(
+    createAvalaLeadDeletionStore(withTransaction(createAvalaContext(), tx)),
+    avalaLeadId,
+  )
 }
 
 function createAvalaContext(): PhyndServiceContext {
@@ -366,12 +387,7 @@ async function handleLeadDeleted(
     return
   }
 
-  const result = await getDb().transaction((tx) =>
-    propagateAvalaLeadDeletion(
-      createAvalaLeadDeletionStore(withTransaction(createAvalaContext(), tx)),
-      avalaLeadId,
-    ),
-  )
+  const result = await getDb().transaction((tx) => deleteAvalaLead(tx, avalaLeadId))
   logger.info({ event_id: event.event_id, ...result }, 'Avala lead deletion propagated')
 }
 

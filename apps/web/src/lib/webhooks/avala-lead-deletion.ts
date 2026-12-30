@@ -12,9 +12,10 @@ import {
   quotes,
   webhookEvents,
 } from '@phynd/db/schema'
-import type { ServiceContext } from '@phynd/services'
+import { ConsentService, type ServiceContext } from '@phynd/services'
 import { and, eq, isNull, like, notInArray, sql } from 'drizzle-orm'
 import { AVALA_SERVICE_ACTOR } from './avala-lead-context'
+import { AVALA_NEWS_CONSENT_PRODUCT } from './avala-news-consent'
 
 // `avala.lead.deleted`: Avala deleted a lead, so the CRM removes its copy with
 // the CRM's own deletion semantics. For every CRM lead created from that
@@ -26,6 +27,10 @@ import { AVALA_SERVICE_ACTOR } from './avala-lead-context'
 //   - the contact is soft-deleted too, unless something else keeps it: another
 //     live lead, an opportunity, quote, order, engagement or case, a linked
 //     Janua account, or a customer stage;
+//   - the yes to Avala's news that came with that lead ends: no campaign counts
+//     it again. Its record is blocked, not erased, because it is the proof that
+//     emails already sent were asked for. A yes that came with another lead or
+//     from another source, a withdrawal, a suppression and an unsubscribe stay;
 //   - the raw `avala.lead.captured` record in `webhook_events` keeps only its
 //     envelope (event id for deduplication, type, times) and the Avala lead id.
 // Running it again changes nothing.
@@ -39,6 +44,8 @@ export interface AvalaLeadDeletionStore {
   /** True when anything other than `deletedLeadIds` keeps the contact. */
   contactIsKept(contactId: string, deletedLeadIds: string[]): Promise<boolean>
   softDeleteContact(contactId: string): Promise<void>
+  /** Ends the yes to news that came with the lead; returns how many ended. */
+  endNewsConsent(avalaLeadId: string): Promise<number>
   /** Strips the prospect's data from the stored capture events; returns how many. */
   redactCaptureEvents(avalaLeadId: string): Promise<number>
 }
@@ -49,6 +56,7 @@ export interface AvalaLeadDeletionResult {
   contactsKept: number
   notesDeleted: number
   tasksDeleted: number
+  consentsEnded: number
   eventsRedacted: number
 }
 
@@ -63,6 +71,7 @@ export async function propagateAvalaLeadDeletion(
     contactsKept: 0,
     notesDeleted: 0,
     tasksDeleted: 0,
+    consentsEnded: 0,
     eventsRedacted: 0,
   }
 
@@ -86,6 +95,9 @@ export async function propagateAvalaLeadDeletion(
     }
   }
 
+  // By the Avala lead id, so also when the capture failed after its yes was
+  // stored and there is no CRM lead.
+  result.consentsEnded = await store.endNewsConsent(avalaLeadId)
   result.eventsRedacted = await store.redactCaptureEvents(avalaLeadId)
   return result
 }
@@ -200,6 +212,13 @@ export function createAvalaLeadDeletionStore(ctx: ServiceContext): AvalaLeadDele
 
     async softDeleteContact(contactId) {
       await db.update(contacts).set({ deletedAt: new Date() }).where(eq(contacts.id, contactId))
+    },
+
+    async endNewsConsent(avalaLeadId) {
+      return new ConsentService(ctx).endProductGrants(
+        { product: AVALA_NEWS_CONSENT_PRODUCT, reference: avalaLeadId },
+        { source: 'avala_lead_deleted', actor: AVALA_SERVICE_ACTOR },
+      )
     },
 
     async redactCaptureEvents(avalaLeadId) {

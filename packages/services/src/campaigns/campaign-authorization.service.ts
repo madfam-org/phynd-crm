@@ -163,9 +163,9 @@ export async function loadCampaignVariants(
 }
 
 /**
- * Selects the one email record per person that decides for a campaign of
- * `product`, as `ConsentService.getConsentForProduct` does at send time: a yes
- * to that product when there is one, else the general answer.
+ * Selects the email records that decide for a campaign of `product`, as
+ * `ConsentService.getConsentForProduct` does at send time: a person's yeses to
+ * that product when there are any, else their general answer.
  */
 function coversProduct(product: string | null) {
   const general = eq(consentRecords.product, CONSENT_ALL_PRODUCTS)
@@ -174,7 +174,7 @@ function coversProduct(product: string | null) {
     and(eq(consentRecords.product, product), eq(consentRecords.status, 'granted')),
     and(
       general,
-      sql`not exists (select 1 from ${consentRecords} own where own.identifier = ${consentRecords.identifier} and own.channel = 'email' and own.product = ${product} and own.status = 'granted')`,
+      sql`not exists (select 1 from ${consentRecords} own where own.identifier = ${consentRecords.identifier} and own.channel = 'email' and own.product = ${product} and own.status = 'granted' and own.deleted_at is null)`,
     ),
   )
 }
@@ -190,7 +190,11 @@ export async function loadConsentCoverage(
   ctx: ServiceContext,
   product: string | null = null,
 ): Promise<ConsentCoverage> {
-  const covering = and(eq(consentRecords.channel, 'email'), coversProduct(product))
+  const covering = and(
+    eq(consentRecords.channel, 'email'),
+    isNull(consentRecords.deletedAt),
+    coversProduct(product),
+  )
   const contactEmailJoin = and(
     eq(sql`lower(${contacts.email})`, consentRecords.identifier),
     isNull(contacts.deletedAt),

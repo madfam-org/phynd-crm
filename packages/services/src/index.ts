@@ -43,6 +43,7 @@ export {
   type CaptureConsentResult,
   type ConsentPermission,
   type ConsentRecord,
+  type ProductGrant,
 } from './consent/consent.service'
 export {
   CONSENT_ACTIONS,

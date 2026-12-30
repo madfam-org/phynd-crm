@@ -1,5 +1,5 @@
 {
-  "id": "a88b64da-0b88-46d7-bc9f-84741de27520",
+  "id": "844d2bda-c867-4fa9-a86d-6dbbdeffc6e4",
   "prevId": "42edea33-490a-4000-a8c6-66dd3c2180c6",
   "version": "7",
   "dialect": "postgresql",
@@ -1234,6 +1234,13 @@
           "notNull": true,
           "default": "'all'"
         },
+        "reference": {
+          "name": "reference",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
         "status": {
           "name": "status",
           "type": "varchar(32)",
@@ -1283,6 +1290,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "metadata": {
           "name": "metadata",
           "type": "jsonb",
@@ -1306,8 +1319,8 @@
         }
       },
       "indexes": {
-        "consent_records_identifier_channel_product_uniq": {
-          "name": "consent_records_identifier_channel_product_uniq",
+        "consent_records_answer_uniq": {
+          "name": "consent_records_answer_uniq",
           "columns": [
             {
               "expression": "identifier",
@@ -1323,6 +1336,12 @@
             },
             {
               "expression": "product",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "reference",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

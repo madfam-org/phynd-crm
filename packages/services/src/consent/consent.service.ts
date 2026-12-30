@@ -1,5 +1,5 @@
 import { consentAudit, consentRecords, contacts } from '@phynd/db/schema'
-import { and, eq, isNull, ne } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, ne } from 'drizzle-orm'
 import type { ServiceContext } from '../context'
 import { NotFoundError, ValidationError } from '../errors'
 import { actorIdOf } from '../identity/actor'
@@ -23,15 +23,19 @@ export type ConsentRecord = typeof consentRecords.$inferSelect
 /** `consent_records.product` of a person's general answer, for every product. */
 export const CONSENT_ALL_PRODUCTS = 'all'
 
+/** A yes to one product, and what it came with: it ends when that is deleted. */
+export type ProductGrant = { product: string; reference: string }
+
 export type CaptureConsentInput = {
   identifier: string
   channel: ConsentChannel
   /**
    * The one product a `grant` is for, when the words the person agreed to name
-   * it. It is kept apart from the general answer, which it never changes.
-   * Omitted: the general answer. A withdrawal always covers every product.
+   * it. Each is kept apart from the others and from the general answer, which
+   * it never changes. Omitted: the general answer. A withdrawal always covers
+   * every product.
    */
-  product?: string
+  only?: ProductGrant
   action: ConsentAction
   source: string
   evidence?: string
@@ -105,6 +109,15 @@ function resolveConsentTimestamps(
   return { grantedAt, revokedAt: newStatus === 'revoked' ? now : null }
 }
 
+function assertProductGrant(only: ProductGrant, action: ConsentAction): void {
+  if (action !== 'grant') {
+    throw new ValidationError(`Only a grant can be for one product, not ${action}`)
+  }
+  if (!only.product || only.product === CONSENT_ALL_PRODUCTS || !only.reference) {
+    throw new ValidationError('A yes to one product needs that product and what it came with')
+  }
+}
+
 /** Withdraws, with its own audit row, each yes the person gave to a single product. */
 async function withdrawProductGrants(
   tx: Pick<ServiceContext['db'], 'insert' | 'update'>,
@@ -127,6 +140,7 @@ async function withdrawProductGrants(
         eq(consentRecords.channel, input.channel),
         ne(consentRecords.product, CONSENT_ALL_PRODUCTS),
         eq(consentRecords.status, 'granted'),
+        isNull(consentRecords.deletedAt),
       ),
     )
     .returning({ id: consentRecords.id })
@@ -152,11 +166,11 @@ async function withdrawProductGrants(
 export class ConsentService {
   constructor(private readonly ctx: ServiceContext) {}
 
-  /** The person's general answer or, with `product`, their answer for that product alone. */
+  /** The person's general answer or, with `only`, that one yes to a single product. */
   async getConsent(
     identifier: string,
     channel: ConsentChannel,
-    product: string = CONSENT_ALL_PRODUCTS,
+    only?: ProductGrant,
   ): Promise<ConsentRecord | null> {
     const normalized = normalizeConsentIdentifier(identifier)
     const [record] = await this.ctx.db
@@ -166,7 +180,9 @@ export class ConsentService {
         and(
           eq(consentRecords.identifier, normalized),
           eq(consentRecords.channel, channel),
-          eq(consentRecords.product, product),
+          eq(consentRecords.product, only?.product ?? CONSENT_ALL_PRODUCTS),
+          eq(consentRecords.reference, only?.reference ?? ''),
+          isNull(consentRecords.deletedAt),
         ),
       )
       .limit(1)
@@ -174,25 +190,97 @@ export class ConsentService {
   }
 
   /**
-   * The record that decides whether `product` may write to the person: a yes to
-   * that product when there is one, else the general answer. A general
-   * withdrawal also withdraws every product's yes (`capture`), so a yes found
-   * here was given after it.
+   * The record that decides whether `product` may write to the person: the
+   * latest yes to that product when there is one, else the general answer. A
+   * general withdrawal also withdraws every product's yes (`capture`), so a yes
+   * found here was given after it.
    */
   async getConsentForProduct(
     identifier: string,
     channel: ConsentChannel,
     product: string | null,
   ): Promise<ConsentRecord | null> {
-    const own = product ? await this.getConsent(identifier, channel, product) : null
-    return own?.status === 'granted' ? own : this.getConsent(identifier, channel)
+    if (product) {
+      const [own] = await this.ctx.db
+        .select()
+        .from(consentRecords)
+        .where(
+          and(
+            eq(consentRecords.identifier, normalizeConsentIdentifier(identifier)),
+            eq(consentRecords.channel, channel),
+            eq(consentRecords.product, product),
+            eq(consentRecords.status, 'granted'),
+            isNull(consentRecords.deletedAt),
+          ),
+        )
+        .orderBy(desc(consentRecords.grantedAt))
+        .limit(1)
+      if (own) return own
+    }
+    return this.getConsent(identifier, channel)
+  }
+
+  /**
+   * Ends each yes to a product that came with something its source has now
+   * deleted. The record is blocked (`deleted_at`), not erased: it is the proof
+   * that emails already sent were asked for. A withdrawal is not a yes, so it
+   * stays. Returns how many ended; a second call ends none.
+   */
+  async endProductGrants(
+    only: ProductGrant,
+    by: { source: string; actor: string },
+  ): Promise<number> {
+    return this.ctx.db.transaction(async (tx) => {
+      const ended = await tx
+        .update(consentRecords)
+        .set({ deletedAt: new Date() })
+        .where(
+          and(
+            eq(consentRecords.product, only.product),
+            eq(consentRecords.reference, only.reference),
+            eq(consentRecords.status, 'granted'),
+            isNull(consentRecords.deletedAt),
+          ),
+        )
+        .returning({ id: consentRecords.id })
+      if (ended.length === 0) return 0
+      await tx.insert(consentAudit).values(
+        ended.map(({ id }) => ({
+          consentRecordId: id,
+          action: 'delete',
+          previousStatus: 'granted',
+          newStatus: 'deleted',
+          ...by,
+        })),
+      )
+      return ended.length
+    })
+  }
+
+  /** Recorded withdrawals that a yes to `product` could be older than. */
+  private async withdrawalsFor(
+    identifier: string,
+    channel: ConsentChannel,
+    product: string,
+  ): Promise<ConsentRecord[]> {
+    return this.ctx.db
+      .select()
+      .from(consentRecords)
+      .where(
+        and(
+          eq(consentRecords.identifier, identifier),
+          eq(consentRecords.channel, channel),
+          inArray(consentRecords.product, [CONSENT_ALL_PRODUCTS, product]),
+          eq(consentRecords.status, 'revoked'),
+        ),
+      )
   }
 
   async listForContact(contactId: string): Promise<ConsentRecord[]> {
     return this.ctx.db
       .select()
       .from(consentRecords)
-      .where(eq(consentRecords.contactId, contactId))
+      .where(and(eq(consentRecords.contactId, contactId), isNull(consentRecords.deletedAt)))
       .orderBy(consentRecords.channel)
   }
 
@@ -215,18 +303,15 @@ export class ConsentService {
     if (!input.source) {
       throw new ValidationError('Consent source is required')
     }
-    const product = input.product ?? CONSENT_ALL_PRODUCTS
-    const isGeneral = product === CONSENT_ALL_PRODUCTS
-    if (!isGeneral && input.action !== 'grant') {
-      throw new ValidationError(`Only a grant can be for one product, not ${input.action}`)
-    }
+    const { only } = input
+    if (only) assertProductGrant(only, input.action)
 
-    const existing = await this.getConsent(identifier, input.channel, product)
-    if (existing && precedesWithdrawal(existing, input)) return { record: existing }
-    if (!isGeneral) {
-      const general = await this.getConsent(identifier, input.channel)
-      if (general && precedesWithdrawal(general, input)) return { record: general }
-    }
+    const existing = await this.getConsent(identifier, input.channel, only)
+    const withdrawals = only
+      ? await this.withdrawalsFor(identifier, input.channel, only.product)
+      : [existing]
+    const later = withdrawals.find((record) => precedesWithdrawal(record, input))
+    if (later) return { record: later }
     const currentStatus = (existing?.status as ConsentStatus | undefined) ?? null
     const newStatus = nextConsentStatus(currentStatus, input.action)
     if (!newStatus) {
@@ -248,7 +333,8 @@ export class ConsentService {
     const values = {
       identifier,
       channel: input.channel,
-      product,
+      product: only?.product ?? CONSENT_ALL_PRODUCTS,
+      reference: only?.reference ?? '',
       status: newStatus,
       source: input.source,
       evidence: input.evidence ?? null,

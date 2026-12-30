@@ -1,6 +1,6 @@
 /**
  * A yes to Avala's news by email, on a real Postgres: from the signed event to
- * the campaign send gate.
+ * the campaign send gate, and to the deletion of the lead it came with.
  *
  * Real: the Avala receiver, the unsubscribe link, the services, the send gate,
  * SQL and migrations. Replaced: the rate limiter and the cache (Redis). No
@@ -32,7 +32,7 @@ import {
   loadConsentCoverage,
 } from '@phynd/services'
 import { buildUnsubscribeUrl } from '@phynd/services/email/unsubscribe-token'
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, isNull, sql } from 'drizzle-orm'
 import { NextRequest } from 'next/server'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -52,6 +52,7 @@ vi.mock('@phynd/logging', () => ({
 }))
 
 import { GET as unsubscribe } from '@/app/api/unsubscribe/route'
+import { recordAvalaNewsConsent } from '@/lib/webhooks/avala-news-consent'
 import { POST } from '../route'
 
 const IT_DATABASE_URL = process.env.PHYND_AVALA_CONSENT_IT_DATABASE_URL?.trim() ?? ''
@@ -73,20 +74,35 @@ let db: Database
 /** Campaign ids by SKU key; '' is a campaign without one. */
 const campaignIds = new Map<string, string>()
 
-/** Delivers one signed `avala.lead.captured` event and returns the receiver's status word. */
-async function deliver(id: string, consent: unknown): Promise<string> {
+/** Delivers one `avala.lead.captured` event and returns the receiver's status word. */
+function deliver(id: string, consent: unknown): Promise<string> {
+  return send('captured', id, {
+    lead: { id, email: PERSON, name: 'Persona Sintética 01', source: 'marketing_contact' },
+    attribution: { sourcePage: '/contacto', intent: 'sales-request' },
+    consent,
+  })
+}
+
+/** Delivers `avala.lead.deleted` as Avala sends it: the lead id, no address. */
+function deleteInAvala(id: string, version = 'v1'): Promise<string> {
+  return send('deleted', id, { lead: { id, deleted: true } }, version)
+}
+
+/** Posts one signed event of a lead to the receiver. */
+async function send(
+  what: 'captured' | 'deleted',
+  id: string,
+  payload: Record<string, unknown>,
+  version = 'v1',
+): Promise<string> {
   const body = JSON.stringify({
     schema_version: '1',
-    event_id: `avala:lead.captured:lead:${id}:v1`,
-    event_type: 'avala.lead.captured',
+    event_id: `avala:lead.${what}:lead:${id}:${version}`,
+    event_type: `avala.lead.${what}`,
     source: 'avala',
     occurred_at: '2026-12-30T18:00:05.000Z',
     aggregate: { type: 'lead', id },
-    payload: {
-      lead: { id, email: PERSON, name: 'Persona Sintética 01', source: 'marketing_contact' },
-      attribution: { sourcePage: '/contacto', intent: 'sales-request' },
-      consent,
-    },
+    payload,
   })
   const ts = Math.floor(Date.now() / 1000)
   const hmac = crypto.createHmac('sha256', SECRET).update(`${ts}.${body}`).digest('hex')
@@ -116,7 +132,10 @@ const OTHER_SKU = 'dhanam__essentials'
 
 /** What the send gate says about the person for a campaign of that SKU. */
 async function gate(sku = AVALA_SKU): Promise<{ eligible: boolean; reasons: string[] }> {
-  const [contact] = await db.select().from(contacts).where(eq(contacts.email, PERSON))
+  const [contact] = await db
+    .select()
+    .from(contacts)
+    .where(and(eq(contacts.email, PERSON), isNull(contacts.deletedAt)))
   const { eligible, reasons } = await checkCampaignSendEligibility(serviceContext(), {
     campaignId: campaignIds.get(sku) ?? '',
     contactId: contact?.id ?? '',
@@ -206,7 +225,9 @@ describe.skipIf(!ENABLED)("a yes to Avala's news on Postgres", () => {
       identifier: PERSON,
       channel: 'email',
       product: 'avala',
+      reference: 'lead-1',
       status: 'granted',
+      deletedAt: null,
       source: 'avala_form',
       evidence: WORDS,
       contactId: contact?.id,
@@ -358,5 +379,153 @@ describe.skipIf(!ENABLED)("a yes to Avala's news on Postgres", () => {
 
     expect(await db.select().from(consentRecords)).toEqual([record])
     expect(await gate()).toEqual(WITHDRAWN)
+  })
+  describe('when Avala deletes the lead the yes came with', () => {
+    it('the yes ends, also when the person writes again without ticking the box', async () => {
+      await deliver('lead-1', YES)
+      expect(await deleteInAvala('lead-1')).toBe('processed')
+
+      await deliver('lead-2', { ...YES, commercialContact: false, text: null })
+      expect(await gate()).toEqual(NO_CONSENT)
+      expect((await loadConsentCoverage(serviceContext(), 'avala')).consent.granted).toBe(0)
+
+      // A new yes is a new yes.
+      await deliver('lead-3', YES)
+      expect(await gate()).toEqual(ALLOWED)
+    })
+
+    it('the record is blocked with its proof, and only its raw event is emptied', async () => {
+      await deliver('lead-1', YES)
+      await deleteInAvala('lead-1')
+
+      const [record] = await db.select().from(consentRecords)
+      expect(record).toMatchObject({ identifier: PERSON, evidence: WORDS, status: 'granted' })
+      expect(record?.deletedAt).toBeInstanceOf(Date)
+      const service = new ConsentService(serviceContext())
+      const avala = { product: 'avala', reference: 'lead-1' }
+      expect(await service.getConsent(PERSON, 'email', avala)).toBeNull()
+      expect(await service.listForContact(record?.contactId ?? '')).toEqual([])
+
+      const audit = await db.select().from(consentAudit).orderBy(consentAudit.createdAt)
+      expect(audit.map(({ action, newStatus }) => [action, newStatus])).toEqual([
+        ['grant', 'granted'],
+        ['delete', 'deleted'],
+      ])
+      expect(audit[1]).toMatchObject({ source: 'avala_lead_deleted', actor: 'service:avala' })
+      const events = JSON.stringify(await db.select().from(webhookEvents))
+      expect(events).not.toContain(PERSON)
+      expect(events).not.toContain(WORDS)
+    })
+
+    it.each([
+      ['the latest', 'lead-2', 'lead-1'],
+      ['the earliest', 'lead-1', 'lead-2'],
+    ])('a yes with another lead stays when %s is deleted', async (_case, deleted, kept) => {
+      await deliver('lead-1', YES)
+      await deliver('lead-2', YES)
+      await deleteInAvala(deleted)
+      expect(await gate()).toEqual(ALLOWED)
+      const service = new ConsentService(serviceContext())
+      const record = await service.getConsentForProduct(PERSON, 'email', 'avala')
+      expect(record).toMatchObject({ reference: kept, evidence: WORDS })
+
+      await deleteInAvala(kept)
+      expect(await db.select().from(contacts).where(isNull(contacts.deletedAt))).toHaveLength(0)
+      await deliver('lead-3', { commercialContact: false, text: null })
+      expect(await gate()).toEqual(NO_CONSENT)
+    })
+
+    it('a yes from another source stays', async () => {
+      const { record } = await answer('grant')
+      await deliver('lead-1', YES)
+      await deleteInAvala('lead-1')
+      await deliver('lead-2', { commercialContact: false, text: null })
+      expect(await generalRecord()).toMatchObject({ id: record.id, updatedAt: record.updatedAt })
+      for (const sku of [AVALA_SKU, OTHER_SKU]) expect(await gate(sku)).toEqual(ALLOWED)
+    })
+
+    it('a recorded withdrawal stays, and still refuses an older yes', async () => {
+      await deliver('lead-1', YES)
+      await answer('revoke')
+      const before = await db.select().from(consentRecords).orderBy(consentRecords.product)
+      expect(before.map(({ status }) => status)).toEqual(['revoked', 'revoked'])
+
+      await deleteInAvala('lead-1')
+      const after = await db.select().from(consentRecords).orderBy(consentRecords.product)
+      expect(after).toEqual(before)
+
+      await deliver('lead-2', { ...YES, capturedAt: minutesFromNow(-1) })
+      expect(await gate()).toEqual(WITHDRAWN)
+
+      // Also once another product's newer yes has replaced the general withdrawal.
+      await answer('grant')
+      await deliver('lead-3', { ...YES, capturedAt: minutesFromNow(-1) })
+      expect(await db.select().from(consentRecords)).toHaveLength(2)
+    })
+
+    it('a suppression and an unsubscribe stay', async () => {
+      await deliver('lead-1', YES)
+      const [lead] = await db.select().from(leads)
+      await unsubscribe(new NextRequest(buildUnsubscribeUrl(lead?.id ?? '')))
+      const suppressed = await db.select().from(suppressionEntries)
+      expect(suppressed).toHaveLength(1)
+
+      await deleteInAvala('lead-1')
+      expect(await db.select().from(suppressionEntries)).toEqual(suppressed)
+      const [deleted] = await db.select().from(leads)
+      expect(deleted).toMatchObject({ unsubscribed: true, deletedAt: expect.any(Date) })
+
+      await deliver('lead-2', { ...YES, capturedAt: minutesFromNow(1) })
+      expect((await gate()).reasons).toEqual(['suppressed'])
+    })
+
+    it('a deletion that arrives before its capture leaves no yes and no personal data', async () => {
+      await deleteInAvala('lead-1')
+      expect(await deliver('lead-1', YES)).toBe('processed')
+      expect(await deliver('lead-1', YES)).toBe('duplicate')
+
+      expect(await db.select().from(consentRecords)).toHaveLength(0)
+      expect(await db.select().from(leads)).toHaveLength(0)
+      const events = JSON.stringify(await db.select().from(webhookEvents))
+      expect(events).not.toContain(PERSON)
+      expect(events).not.toContain(WORDS)
+
+      await deliver('lead-2', { commercialContact: false, text: null })
+      expect(await gate()).toEqual(NO_CONSENT)
+    })
+
+    it('a second deletion changes nothing', async () => {
+      await deliver('lead-1', YES)
+      await deleteInAvala('lead-1')
+      const stored = () =>
+        Promise.all([
+          db.select().from(consentRecords),
+          db.select().from(consentAudit),
+          db.select().from(leads),
+          db.select().from(contacts),
+        ])
+      const before = await stored()
+
+      expect(await deleteInAvala('lead-1')).toBe('duplicate')
+      expect(await deleteInAvala('lead-1', 'v2')).toBe('processed')
+      expect(await stored()).toEqual(before)
+    })
+
+    it('ends a yes whose capture failed before its lead was stored', async () => {
+      const [contact] = await db
+        .insert(contacts)
+        .values({ name: 'Persona Sintética 01', email: PERSON })
+        .returning()
+      await recordAvalaNewsConsent(serviceContext(), {
+        payload: { lead: { id: 'lead-1' }, consent: YES },
+        email: PERSON,
+        contactId: contact?.id ?? '',
+        eventId: 'avala:lead.captured:lead:lead-1:v1',
+      })
+      expect(await gate()).toEqual(ALLOWED)
+
+      await deleteInAvala('lead-1')
+      expect(await gate()).toEqual(NO_CONSENT)
+    })
   })
 })

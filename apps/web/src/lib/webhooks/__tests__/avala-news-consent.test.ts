@@ -77,7 +77,7 @@ describe('recordAvalaNewsConsent', () => {
     expect(mocks.capture).toHaveBeenCalledWith({
       identifier: 'persona@example.test',
       channel: 'email',
-      product: 'avala',
+      only: { product: 'avala', reference: 'avala-lead-1' },
       action: 'grant',
       source: 'avala_form',
       evidence: WORDS,
@@ -88,7 +88,6 @@ describe('recordAvalaNewsConsent', () => {
         captured_at: CAPTURED_AT,
         source_page: '/contacto',
         form: 'marketing_contact',
-        avala_lead_id: 'avala-lead-1',
         event_id: 'event-1',
       },
     })
@@ -102,11 +101,21 @@ describe('recordAvalaNewsConsent', () => {
   })
 
   it('writes nothing again when the event is retried after its consent was stored', async () => {
-    // Looks at the yes to Avala, not at the general answer.
+    // Looks at the yes that came with this lead, not at any other answer.
     mocks.getConsent.mockResolvedValue({ status: 'granted', metadata: { event_id: 'event-1' } })
     expect(await recordAvalaNewsConsent(ctx, input)).toBe(true)
-    expect(mocks.getConsent).toHaveBeenCalledWith('persona@example.test', 'email', 'avala')
+    expect(mocks.getConsent).toHaveBeenCalledWith('persona@example.test', 'email', {
+      product: 'avala',
+      reference: 'avala-lead-1',
+    })
     expect(mocks.capture).not.toHaveBeenCalled()
+  })
+
+  it('ties the yes to its event when the lead has no id', async () => {
+    await recordAvalaNewsConsent(ctx, { ...input, payload: { consent: yes } })
+    expect(mocks.capture).toHaveBeenCalledWith(
+      expect.objectContaining({ only: { product: 'avala', reference: 'event-1' } }),
+    )
   })
 
   it('records a yes given on another form after an earlier one', async () => {

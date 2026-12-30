@@ -232,13 +232,13 @@ describe('checkCampaignSendEligibility (integration with consent models)', () =>
     expect((await checkCampaignSendEligibility(ctx, input)).eligible).toBe(true)
   })
 
-  it('a withdrawn yes to the product leaves the general answer in charge', async () => {
+  it('without a yes to the product the general answer decides', async () => {
     const ctx = createTestContext()
     sequenceResults(ctx.mockDb, [
       [makeCampaign({ channel: 'email', skuKey: 'avala__issuer' })],
       [contact],
       [],
-      [{ status: 'revoked', product: 'avala' }],
+      [], // no live yes to this product
       [{ status: 'revoked', product: 'all' }],
       [],
     ])

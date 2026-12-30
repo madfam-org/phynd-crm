@@ -19,6 +19,7 @@ function makeConsentRecord(overrides: Record<string, unknown> = {}) {
     identifier: 'persona@example.mx',
     channel: 'email',
     product: 'all',
+    reference: '',
     status: 'pending_double_opt_in',
     source: 'dhanam_signup_form',
     evidence: null,
@@ -174,8 +175,8 @@ describe('ConsentService.capture', () => {
   it('a grant for one product is stored apart from the general answer', async () => {
     const ctx = createTestContext()
     sequenceResults(ctx.mockDb, [
-      [], // the product's record
-      [makeConsentRecord({ status: 'granted' })], // the general answer
+      [], // no yes with that lead yet
+      [], // no withdrawal
       [], // contact lookup by email
       [makeConsentRecord({ product: 'avala', status: 'granted' })], // insert .returning()
       [], // audit insert
@@ -183,14 +184,14 @@ describe('ConsentService.capture', () => {
     const result = await new ConsentService(ctx).capture({
       identifier: 'persona@example.mx',
       channel: 'email',
-      product: 'avala',
+      only: { product: 'avala', reference: 'lead-1' },
       action: 'grant',
       source: 'avala_form',
     })
     expect(result.record.product).toBe('avala')
     expect(ctx.mockDb.update).not.toHaveBeenCalled()
     expect(ctx.mockDb._qb.values).toHaveBeenCalledWith(
-      expect.objectContaining({ product: 'avala', status: 'granted' }),
+      expect.objectContaining({ product: 'avala', reference: 'lead-1', status: 'granted' }),
     )
   })
 
@@ -204,7 +205,7 @@ describe('ConsentService.capture', () => {
     const result = await new ConsentService(ctx).capture({
       identifier: 'persona@example.mx',
       channel: 'email',
-      product: 'avala',
+      only: { product: 'avala', reference: 'lead-1' },
       action: 'grant',
       source: 'avala_form',
       occurredAt: new Date('2026-07-02T11:59:00Z'),
@@ -213,14 +214,20 @@ describe('ConsentService.capture', () => {
     expect(ctx.mockDb.transaction).not.toHaveBeenCalled()
   })
 
-  it('refuses to withdraw, or to ask to confirm, for one product only', async () => {
-    for (const action of ['revoke', 'request_double_opt_in'] as const) {
+  it('refuses a grant for one product that is not one, or that comes with nothing', async () => {
+    const avala = { product: 'avala', reference: 'lead-1' }
+    for (const [action, only] of [
+      ['revoke', avala],
+      ['request_double_opt_in', avala],
+      ['grant', { ...avala, reference: '' }],
+      ['grant', { ...avala, product: 'all' }],
+    ] as const) {
       const ctx = createTestContext()
       await expect(
         new ConsentService(ctx).capture({
           identifier: 'persona@example.mx',
           channel: 'email',
-          product: 'avala',
+          only,
           action,
           source: 'synthetic',
         }),
@@ -371,5 +378,33 @@ describe('double-opt-in token helpers', () => {
     expect(tokenHash).toBe(hashDoubleOptInToken(token))
     expect(tokenHash).not.toContain(token)
     expect(tokenHash).toMatch(/^[0-9a-f]{64}$/)
+  })
+})
+
+describe('ConsentService.endProductGrants', () => {
+  const only = { product: 'avala', reference: 'lead-1' }
+  const by = { source: 'avala_lead_deleted', actor: 'service:avala' }
+
+  it('blocks the yes that came with it and audits why', async () => {
+    const ctx = createTestContext()
+    sequenceResults(ctx.mockDb, [[{ id: 'consent-avala' }], []])
+    expect(await new ConsentService(ctx).endProductGrants(only, by)).toBe(1)
+    expect(ctx.mockDb._qb.set).toHaveBeenCalledWith({ deletedAt: expect.any(Date) })
+    expect(ctx.mockDb._qb.values).toHaveBeenCalledWith([
+      {
+        consentRecordId: 'consent-avala',
+        action: 'delete',
+        previousStatus: 'granted',
+        newStatus: 'deleted',
+        ...by,
+      },
+    ])
+  })
+
+  it('writes nothing when there is no such yes', async () => {
+    const ctx = createTestContext()
+    sequenceResults(ctx.mockDb, [[]])
+    expect(await new ConsentService(ctx).endProductGrants(only, by)).toBe(0)
+    expect(ctx.mockDb.insert).not.toHaveBeenCalled()
   })
 })

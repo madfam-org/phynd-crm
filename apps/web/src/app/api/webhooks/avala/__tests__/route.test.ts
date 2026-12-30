@@ -67,7 +67,15 @@ const mockUpdateSet = vi.fn(() => ({
 
 /** Result of each `select … limit 1`: the dedup check, then the deleted-lead check. */
 const mockSelectLimit = vi.fn().mockResolvedValue([])
-const mockTx = { tx: true }
+const mockTx = {
+  tx: true,
+  insert: vi.fn(() => ({
+    values: vi.fn((value: Record<string, unknown>) => {
+      state.insertedWebhookEvents.push(value)
+      return Promise.resolve()
+    }),
+  })),
+}
 
 const mockDb = {
   select: vi.fn(() => ({
@@ -382,12 +390,26 @@ describe('POST /api/webhooks/avala', () => {
 
   it('ignores a replayed capture of a lead Avala already deleted', async () => {
     // not seen as this event, but an avala.lead.deleted for the lead exists
-    mockSelectLimit.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'deleted' }])
+    mockSelectLimit.mockResolvedValueOnce([]).mockResolvedValue([{ id: 'deleted' }])
     const res = await POST(signedRequest(JSON.stringify(makeLeadEvent())))
     expect(res.status).toBe(200)
     expect(mockCreateContact).not.toHaveBeenCalled()
     expect(mockCreateLead).not.toHaveBeenCalled()
+    // Its record is stored and redacted in one transaction.
     expect(state.insertedWebhookEvents).toHaveLength(1)
+    expect(mockTx.insert).toHaveBeenCalledTimes(1)
+    expect(mockPropagateDeletion).toHaveBeenCalledWith(expect.anything(), 'lead-1')
+  })
+
+  it('deletes again when the deletion was processed while the capture was being stored', async () => {
+    mockSelectLimit
+      .mockResolvedValueOnce([]) // not seen
+      .mockResolvedValueOnce([]) // not deleted yet
+      .mockResolvedValue([{ id: 'deleted' }]) // deleted by the time it is recorded
+    const res = await POST(signedRequest(JSON.stringify(makeLeadEvent())))
+    expect(res.status).toBe(200)
+    expect(mockCreateLead).toHaveBeenCalledTimes(1)
+    expect(mockPropagateDeletion).toHaveBeenCalledWith(expect.anything(), 'lead-1')
   })
 
   it('propagates avala.lead.deleted in one transaction, by the Avala lead id', async () => {

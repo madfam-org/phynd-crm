@@ -5,9 +5,10 @@ import { createId } from './utils'
 // ---------------------------------------------------------------------------
 // LFPDPPP-grade marketing consent (Art. 7) — channel-scoped consent records.
 //
-// One current-state row per (identifier, channel, product). `identifier` is a
-// lowercase email address (channel=email) or E.164 phone (channel=sms /
-// whatsapp). Every transition is appended to `consent_audit` so the full
+// One current-state row per (identifier, channel) for the general answer, and
+// one per yes to a single product (see `product`). `identifier` is a lowercase
+// email address (channel=email) or E.164 phone (channel=sms / whatsapp). Every
+// transition is appended to `consent_audit` so the full
 // evidence trail survives status changes.
 // ---------------------------------------------------------------------------
 
@@ -24,6 +25,9 @@ export const consentRecords = pgTable(
     // 'all' = the person's general answer, for every product. A product key
     // (the SKU prefix, e.g. 'avala') = a yes to that product's messages only.
     product: varchar('product', { length: 32 }).notNull().default('all'),
+    // What a yes to one product came with, so that it can end with it: the id
+    // of the Avala lead. Empty on the general answer.
+    reference: varchar('reference', { length: 128 }).notNull().default(''),
     // granted | revoked | pending_double_opt_in
     status: varchar('status', { length: 32 }).notNull().default('pending_double_opt_in'),
     // Where the latest transition came from (e.g. dhanam_signup_form,
@@ -39,6 +43,9 @@ export const consentRecords = pgTable(
     doubleOptInExpiresAt: timestamp('double_opt_in_expires_at', { withTimezone: true }),
     grantedAt: timestamp('granted_at', { withTimezone: true }),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    // Set when what the yes came with was deleted. From then on the row is
+    // blocked: kept as proof of the consent, and read by nothing that sends.
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
     metadata: jsonb('metadata').$type<Record<string, unknown>>().default({}),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
@@ -47,10 +54,11 @@ export const consentRecords = pgTable(
       .$onUpdate(() => new Date()),
   },
   (table) => [
-    uniqueIndex('consent_records_identifier_channel_product_uniq').on(
+    uniqueIndex('consent_records_answer_uniq').on(
       table.identifier,
       table.channel,
       table.product,
+      table.reference,
     ),
     index('consent_records_contact_id_idx').on(table.contactId),
     index('consent_records_token_hash_idx').on(table.doubleOptInTokenHash),
@@ -64,7 +72,8 @@ export const consentAudit = pgTable(
     consentRecordId: text('consent_record_id')
       .notNull()
       .references(() => consentRecords.id),
-    // grant | revoke | request_double_opt_in | confirm_double_opt_in
+    // grant | revoke | request_double_opt_in | confirm_double_opt_in, or
+    // delete (new status `deleted`): what the yes came with was deleted
     action: varchar('action', { length: 32 }).notNull(),
     previousStatus: varchar('previous_status', { length: 32 }),
     newStatus: varchar('new_status', { length: 32 }).notNull(),

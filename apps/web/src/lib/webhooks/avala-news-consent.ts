@@ -12,7 +12,9 @@ import { AVALA_SERVICE_ACTOR } from './avala-lead-context'
 // it records nothing and leaves an earlier consent as it was.
 //
 // The words name AVALA only, so the yes is for Avala's campaigns only: it never
-// opens another product's, and never changes the person's general answer.
+// opens another product's, and never changes the person's general answer. Each
+// lead's yes is a record of its own, which ends when Avala deletes that lead
+// (`avala-lead-deletion.ts`) and leaves the person's other yeses alone.
 //
 // A yes is recorded through ConsentService only. It never touches the
 // suppression list or `leads.unsubscribed`, which the campaign send gate checks
@@ -77,16 +79,19 @@ export async function recordAvalaNewsConsent(
   const consent = readAvalaNewsConsent(input.payload, input.occurredAt)
   if (!consent) return false
 
+  const lead = readObject(input.payload.lead)
+  const leadId = typeof lead.id === 'string' ? lead.id.trim() : ''
+  const only = { product: AVALA_NEWS_CONSENT_PRODUCT, reference: leadId || input.eventId }
+
   const service = new ConsentService(ctx)
-  const current = await service.getConsent(input.email, 'email', AVALA_NEWS_CONSENT_PRODUCT)
+  const current = await service.getConsent(input.email, 'email', only)
   if (current?.status === 'granted' && current.metadata?.event_id === input.eventId) return true
 
-  const lead = readObject(input.payload.lead)
   const attribution = readObject(input.payload.attribution)
   await service.capture({
     identifier: input.email,
     channel: 'email',
-    product: AVALA_NEWS_CONSENT_PRODUCT,
+    only,
     action: 'grant',
     source: AVALA_NEWS_CONSENT_SOURCE,
     evidence: consent.text,
@@ -97,7 +102,6 @@ export async function recordAvalaNewsConsent(
       captured_at: consent.capturedAt.toISOString(),
       source_page: attribution.sourcePage,
       form: lead.source,
-      avala_lead_id: lead.id,
       event_id: input.eventId,
     },
   })

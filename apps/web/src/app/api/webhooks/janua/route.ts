@@ -11,10 +11,7 @@ const logger = createLogger('web:webhook:janua')
 
 interface JanuaUserCreatedData {
   email?: string
-  first_name?: string
   id?: string
-  last_name?: string
-  username?: string
 }
 
 type JanuaWebhookPayload = {
@@ -45,15 +42,6 @@ function createJanuaContactService(cache: ReturnType<typeof getCacheManager>) {
   return new ContactsService(createServiceContext(db, cache, botAuth))
 }
 
-function contactNameFromJanuaUser(data: JanuaUserCreatedData): string {
-  return (
-    [data.first_name, data.last_name].filter(Boolean).join(' ') ||
-    data.username ||
-    data.email ||
-    'Unknown'
-  )
-}
-
 async function linkExistingEmailContact(
   contactsService: ContactsService,
   data: JanuaUserCreatedData & { id: string },
@@ -71,7 +59,15 @@ async function linkExistingEmailContact(
   return true
 }
 
-async function syncUserCreatedContact(
+/**
+ * A new MADFAM ID never becomes a contact here; it is only linked to a contact
+ * the CRM already has. People who learn through an organisation stay out of the
+ * CRM (owner ruling AVC-2, 2026-12-30), and `user.created` cannot tell them
+ * apart: an invited learner may sign up on Janua's own page, with no
+ * organisation in the event. Customers and leads get their contact from the
+ * events that say so (Dhanam payments, lead intake, Tezca, ceq, Avala, Nauta).
+ */
+async function linkUserCreatedContact(
   payload: JanuaWebhookPayload,
   cache: ReturnType<typeof getCacheManager>,
 ) {
@@ -79,7 +75,8 @@ async function syncUserCreatedContact(
   if (!data) return
 
   if (!data.id) {
-    logger.warn({ payload }, 'user.created event missing user id — skipping contact creation')
+    // The payload carries a name and an email, so it is not logged.
+    logger.warn('user.created event missing user id — skipping contact link')
     return
   }
 
@@ -92,16 +89,8 @@ async function syncUserCreatedContact(
 
   if (await linkExistingEmailContact(contactsService, { ...data, id: data.id })) return
 
-  const contact = await contactsService.create({
-    name: contactNameFromJanuaUser(data),
-    email: data.email,
-    externalJanuaId: data.id,
-  })
-
-  logger.info(
-    { contactId: contact.id, januaId: data.id },
-    'Created CRM contact from user.created webhook',
-  )
+  // No identifier in this line: the person may be someone the CRM must not hold.
+  logger.info('No CRM contact for the new Janua user — none created')
 }
 
 export async function POST(req: Request) {
@@ -119,7 +108,7 @@ export async function POST(req: Request) {
 
       // Always invalidate cache
       await invalidator.invalidate('janua', eventType, payload)
-      await syncUserCreatedContact(payload as JanuaWebhookPayload, cache)
+      await linkUserCreatedContact(payload as JanuaWebhookPayload, cache)
     },
   })
 }

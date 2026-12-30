@@ -25,7 +25,12 @@ import {
   suppressionEntries,
   webhookEvents,
 } from '@phynd/db/schema'
-import { ConsentService, checkCampaignSendEligibility, createServiceContext } from '@phynd/services'
+import {
+  ConsentService,
+  checkCampaignSendEligibility,
+  createServiceContext,
+  loadConsentCoverage,
+} from '@phynd/services'
 import { buildUnsubscribeUrl } from '@phynd/services/email/unsubscribe-token'
 import { eq, sql } from 'drizzle-orm'
 import { NextRequest } from 'next/server'
@@ -65,7 +70,8 @@ const CAPTURED_AT = '2026-12-30T18:00:00.000Z'
 const YES = { commercialContact: true, text: WORDS, capturedAt: CAPTURED_AT }
 
 let db: Database
-let campaignId = ''
+/** Campaign ids by SKU key; '' is a campaign without one. */
+const campaignIds = new Map<string, string>()
 
 /** Delivers one signed `avala.lead.captured` event and returns the receiver's status word. */
 async function deliver(id: string, consent: unknown): Promise<string> {
@@ -105,11 +111,14 @@ function serviceContext() {
   })
 }
 
-/** What the campaign send gate says about the person. */
-async function gate(): Promise<{ eligible: boolean; reasons: string[] }> {
+const AVALA_SKU = 'avala__issuer'
+const OTHER_SKU = 'dhanam__essentials'
+
+/** What the send gate says about the person for a campaign of that SKU. */
+async function gate(sku = AVALA_SKU): Promise<{ eligible: boolean; reasons: string[] }> {
   const [contact] = await db.select().from(contacts).where(eq(contacts.email, PERSON))
   const { eligible, reasons } = await checkCampaignSendEligibility(serviceContext(), {
-    campaignId,
+    campaignId: campaignIds.get(sku) ?? '',
     contactId: contact?.id ?? '',
   })
   return { eligible, reasons }
@@ -117,6 +126,23 @@ async function gate(): Promise<{ eligible: boolean; reasons: string[] }> {
 
 const ALLOWED = { eligible: true, reasons: [] }
 const NO_CONSENT = { eligible: false, reasons: ['marketing_consent_missing'] }
+const WITHDRAWN = { eligible: false, reasons: ['channel_consent_revoked'] }
+
+/** An answer given to another product, through the consent service. */
+function answer(action: 'grant' | 'revoke' | 'request_double_opt_in') {
+  return new ConsentService(serviceContext()).capture({
+    identifier: PERSON,
+    channel: 'email',
+    action,
+    source: 'synthetic',
+  })
+}
+
+function generalRecord() {
+  return new ConsentService(serviceContext()).getConsent(PERSON, 'email')
+}
+
+const minutesFromNow = (n: number) => new Date(Date.now() + n * 60_000).toISOString()
 
 describe.skipIf(!ENABLED)("a yes to Avala's news on Postgres", () => {
   beforeAll(async () => {
@@ -140,11 +166,13 @@ describe.skipIf(!ENABLED)("a yes to Avala's news on Postgres", () => {
     await db
       .insert(pipelineStages)
       .values({ pipelineId: pipeline?.id ?? '', name: 'Nuevo', position: 0 })
-    const [campaign] = await db
-      .insert(campaigns)
-      .values({ name: 'Novedades', channel: 'email' })
-      .returning()
-    campaignId = campaign?.id ?? ''
+    for (const sku of [AVALA_SKU, OTHER_SKU, '']) {
+      const [campaign] = await db
+        .insert(campaigns)
+        .values({ name: 'Novedades', channel: 'email', skuKey: sku || null })
+        .returning()
+      campaignIds.set(sku, campaign?.id ?? '')
+    }
   }, 120_000)
 
   afterAll(async () => {
@@ -168,7 +196,7 @@ describe.skipIf(!ENABLED)("a yes to Avala's news on Postgres", () => {
     vi.unstubAllEnvs()
   })
 
-  it('a yes with its words: recorded with words, date and source, and the gate allows', async () => {
+  it("a yes with its words: recorded with words, date and source, and the gate allows Avala's campaign", async () => {
     expect(await deliver('lead-1', YES)).toBe('processed')
 
     const [contact] = await db.select().from(contacts)
@@ -177,6 +205,7 @@ describe.skipIf(!ENABLED)("a yes to Avala's news on Postgres", () => {
     expect(records[0]).toMatchObject({
       identifier: PERSON,
       channel: 'email',
+      product: 'avala',
       status: 'granted',
       source: 'avala_form',
       evidence: WORDS,
@@ -193,6 +222,75 @@ describe.skipIf(!ENABLED)("a yes to Avala's news on Postgres", () => {
       actor: 'service:avala',
     })
     expect(await gate()).toEqual(ALLOWED)
+  })
+
+  it("the yes opens no other product's campaign, nor one without a SKU", async () => {
+    await deliver('lead-1', YES)
+    expect(await gate(OTHER_SKU)).toEqual(NO_CONSENT)
+    expect(await gate('')).toEqual(NO_CONSENT)
+    // What the consent API answers to the products that ask it.
+    const asked = await new ConsentService(serviceContext()).checkPermission(PERSON, 'email')
+    expect(asked).toMatchObject({ consentStatus: null, permitted: false })
+  })
+
+  it('an earlier general yes stays exactly as it was, for every product', async () => {
+    const { record: earlier } = await answer('grant')
+    await deliver('lead-1', YES)
+    expect(await generalRecord()).toMatchObject({
+      id: earlier.id,
+      status: 'granted',
+      source: 'synthetic',
+      grantedAt: earlier.grantedAt,
+      updatedAt: earlier.updatedAt,
+    })
+    for (const sku of [AVALA_SKU, OTHER_SKU, '']) expect(await gate(sku)).toEqual(ALLOWED)
+  })
+
+  it("another product's double opt-in still works before and after the yes", async () => {
+    const pending = await answer('request_double_opt_in')
+    await deliver('lead-1', YES)
+    expect(await gate()).toEqual(ALLOWED)
+    expect((await gate(OTHER_SKU)).reasons).toEqual(['channel_consent_pending_double_opt_in'])
+
+    const again = await answer('request_double_opt_in')
+    expect(again.record.id).toBe(pending.record.id)
+    await new ConsentService(serviceContext()).confirmDoubleOptIn(again.doubleOptIn?.token ?? '')
+    expect(await gate(OTHER_SKU)).toEqual(ALLOWED)
+  })
+
+  it('a withdrawal covers the yes to Avala too, and a newer yes reopens Avala alone', async () => {
+    await deliver('lead-1', YES)
+    await answer('revoke')
+    expect(await gate()).toEqual(WITHDRAWN)
+    expect(await gate(OTHER_SKU)).toEqual(WITHDRAWN)
+    const withdrawals = await db
+      .select()
+      .from(consentAudit)
+      .where(eq(consentAudit.action, 'revoke'))
+    expect(withdrawals).toHaveLength(2)
+
+    await deliver('lead-2', { ...YES, capturedAt: minutesFromNow(1) })
+    expect(await gate()).toEqual(ALLOWED)
+    expect(await gate(OTHER_SKU)).toEqual(WITHDRAWN)
+  })
+
+  it("the audience numbers count the yes for Avala's campaigns only, once per person", async () => {
+    const one = { granted: 1, pendingDoubleOptIn: 0, revoked: 0 }
+    await answer('revoke')
+    await deliver('lead-1', { ...YES, capturedAt: minutesFromNow(1) })
+    expect(await loadConsentCoverage(serviceContext(), 'avala')).toMatchObject({
+      consent: one,
+      grantedNotSuppressed: 1,
+    })
+    for (const product of ['dhanam', null]) {
+      expect(await loadConsentCoverage(serviceContext(), product)).toMatchObject({
+        consent: { granted: 0, pendingDoubleOptIn: 0, revoked: 1 },
+        grantedNotSuppressed: 0,
+      })
+    }
+
+    await answer('grant')
+    expect((await loadConsentCoverage(serviceContext(), 'avala')).consent).toEqual(one)
   })
 
   it.each([
@@ -238,8 +336,7 @@ describe.skipIf(!ENABLED)("a yes to Avala's news on Postgres", () => {
     const suppressed = await db.select().from(suppressionEntries)
     expect(suppressed).toHaveLength(1)
 
-    const later = new Date(Date.now() + 60_000).toISOString()
-    await deliver('lead-2', { ...YES, capturedAt: later })
+    await deliver('lead-2', { ...YES, capturedAt: minutesFromNow(1) })
 
     expect(await db.select().from(suppressionEntries)).toEqual(suppressed)
     const [unsubscribed] = await db
@@ -253,18 +350,13 @@ describe.skipIf(!ENABLED)("a yes to Avala's news on Postgres", () => {
   })
 
   it('a yes given before a withdrawal and delivered after it does not reopen it', async () => {
-    await new ConsentService(serviceContext()).capture({
-      identifier: PERSON,
-      channel: 'email',
-      action: 'revoke',
-      source: 'synthetic',
-    })
+    await answer('revoke')
     const [record] = await db.select().from(consentRecords)
     const before = new Date((record?.revokedAt?.getTime() ?? 0) - 60_000).toISOString()
 
     await deliver('lead-1', { ...YES, capturedAt: before })
 
     expect(await db.select().from(consentRecords)).toEqual([record])
-    expect(await gate()).toEqual({ eligible: false, reasons: ['channel_consent_revoked'] })
+    expect(await gate()).toEqual(WITHDRAWN)
   })
 })

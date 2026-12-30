@@ -11,12 +11,18 @@ import { AVALA_SERVICE_ACTOR } from './avala-lead-context'
 // have no `text`. Anything else is the absence of a yes, never a withdrawal:
 // it records nothing and leaves an earlier consent as it was.
 //
+// The words name AVALA only, so the yes is for Avala's campaigns only: it never
+// opens another product's, and never changes the person's general answer.
+//
 // A yes is recorded through ConsentService only. It never touches the
 // suppression list or `leads.unsubscribed`, which the campaign send gate checks
 // on their own, so a person who unsubscribed stays blocked.
 
 /** `consent_records.source` for a box ticked on an Avala form. */
 export const AVALA_NEWS_CONSENT_SOURCE = 'avala_form'
+
+/** `consent_records.product` of that yes: the prefix of Avala's SKU keys (`avala__…`). */
+export const AVALA_NEWS_CONSENT_PRODUCT = 'avala'
 
 export interface AvalaNewsConsent {
   /** The words next to the box, exactly as Avala sent them. */
@@ -53,8 +59,8 @@ export function readAvalaNewsConsent(
 }
 
 /**
- * Records the yes of an `avala.lead.captured` event as a granted email consent.
- * Returns whether the event held one. A retry of an event whose consent is
+ * Records the yes of an `avala.lead.captured` event as an email consent granted
+ * for Avala alone. Returns whether the event held one. A retry of an event whose consent is
  * already on record writes nothing, and a yes older than a recorded withdrawal
  * leaves the withdrawal in place (`ConsentService.capture`).
  */
@@ -72,7 +78,7 @@ export async function recordAvalaNewsConsent(
   if (!consent) return false
 
   const service = new ConsentService(ctx)
-  const current = await service.getConsent(input.email, 'email')
+  const current = await service.getConsent(input.email, 'email', AVALA_NEWS_CONSENT_PRODUCT)
   if (current?.status === 'granted' && current.metadata?.event_id === input.eventId) return true
 
   const lead = readObject(input.payload.lead)
@@ -80,6 +86,7 @@ export async function recordAvalaNewsConsent(
   await service.capture({
     identifier: input.email,
     channel: 'email',
+    product: AVALA_NEWS_CONSENT_PRODUCT,
     action: 'grant',
     source: AVALA_NEWS_CONSENT_SOURCE,
     evidence: consent.text,

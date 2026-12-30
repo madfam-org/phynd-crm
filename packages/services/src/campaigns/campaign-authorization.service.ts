@@ -7,13 +7,14 @@ import {
   contacts,
   suppressionEntries,
 } from '@phynd/db/schema'
-import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
+import { CONSENT_ALL_PRODUCTS } from '../consent/consent.service'
 import type { ServiceContext } from '../context'
 import { resolveSenderIdentity } from '../email/email.service'
 import { campaignVariantEmail } from '../email/templates/campaign-variant'
 import { NotFoundError, ValidationError } from '../errors'
 import { resolveCampaignPrivacyUrl } from './campaign-privacy'
-import { resolveOutreachChannel } from './campaign-send-gate'
+import { campaignProduct, resolveOutreachChannel } from './campaign-send-gate'
 
 // ---------------------------------------------------------------------------
 // Campaign authorization — the human money-approval gate (G4 owner surface).
@@ -162,12 +163,34 @@ export async function loadCampaignVariants(
 }
 
 /**
+ * Selects the one email record per person that decides for a campaign of
+ * `product`, as `ConsentService.getConsentForProduct` does at send time: a yes
+ * to that product when there is one, else the general answer.
+ */
+function coversProduct(product: string | null) {
+  const general = eq(consentRecords.product, CONSENT_ALL_PRODUCTS)
+  if (!product) return general
+  return or(
+    and(eq(consentRecords.product, product), eq(consentRecords.status, 'granted')),
+    and(
+      general,
+      sql`not exists (select 1 from ${consentRecords} own where own.identifier = ${consentRecords.identifier} and own.channel = 'email' and own.product = ${product} and own.status = 'granted')`,
+    ),
+  )
+}
+
+/**
  * Honest audience numbers for the review surface. These are real aggregates
  * over the tenant's contact base + consent ledger at capture time — final
  * eligibility is still evaluated per contact at send time by the consent
- * gate (suppression always wins).
+ * gate (suppression always wins). `product` is the campaign's: its own yeses
+ * count, another product's do not.
  */
-export async function loadConsentCoverage(ctx: ServiceContext): Promise<ConsentCoverage> {
+export async function loadConsentCoverage(
+  ctx: ServiceContext,
+  product: string | null = null,
+): Promise<ConsentCoverage> {
+  const covering = and(eq(consentRecords.channel, 'email'), coversProduct(product))
   const contactEmailJoin = and(
     eq(sql`lower(${contacts.email})`, consentRecords.identifier),
     isNull(contacts.deletedAt),
@@ -185,7 +208,7 @@ export async function loadConsentCoverage(ctx: ServiceContext): Promise<ConsentC
     })
     .from(consentRecords)
     .innerJoin(contacts, contactEmailJoin)
-    .where(eq(consentRecords.channel, 'email'))
+    .where(covering)
     .groupBy(consentRecords.status)
 
   const [suppressedRow] = await ctx.db
@@ -206,7 +229,7 @@ export async function loadConsentCoverage(ctx: ServiceContext): Promise<ConsentC
     .innerJoin(contacts, contactEmailJoin)
     .where(
       and(
-        eq(consentRecords.channel, 'email'),
+        covering,
         eq(consentRecords.status, 'granted'),
         sql`not exists (select 1 from ${suppressionEntries} where ${suppressionEntries.identifier} = ${consentRecords.identifier} and ${suppressionEntries.channel} in ('email', 'all'))`,
       ),
@@ -232,7 +255,7 @@ export async function composeCampaignAuthorizationSnapshot(
   campaign: CampaignRow,
 ): Promise<{ snapshot: CampaignAuthorizationSnapshot; payloadHash: string }> {
   const variants = await loadCampaignVariants(ctx, campaign.id)
-  const coverage = await loadConsentCoverage(ctx)
+  const coverage = await loadConsentCoverage(ctx, campaignProduct(campaign.skuKey))
   const payload = buildAuthorizationPayload(campaign, variants, resolveSenderIdentity())
   const metadata = campaign.tulanaMetadata ?? null
   const proofPoints = (metadata?.proof_points ?? []) as CampaignAuthorizationContext['proofPoints']

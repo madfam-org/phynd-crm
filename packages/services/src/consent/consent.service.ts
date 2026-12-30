@@ -1,5 +1,5 @@
 import { consentAudit, consentRecords, contacts } from '@phynd/db/schema'
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, isNull, ne } from 'drizzle-orm'
 import type { ServiceContext } from '../context'
 import { NotFoundError, ValidationError } from '../errors'
 import { actorIdOf } from '../identity/actor'
@@ -20,9 +20,18 @@ import { SuppressionService } from './suppression.service'
 
 export type ConsentRecord = typeof consentRecords.$inferSelect
 
+/** `consent_records.product` of a person's general answer, for every product. */
+export const CONSENT_ALL_PRODUCTS = 'all'
+
 export type CaptureConsentInput = {
   identifier: string
   channel: ConsentChannel
+  /**
+   * The one product a `grant` is for, when the words the person agreed to name
+   * it. It is kept apart from the general answer, which it never changes.
+   * Omitted: the general answer. A withdrawal always covers every product.
+   */
+  product?: string
   action: ConsentAction
   source: string
   evidence?: string
@@ -96,6 +105,45 @@ function resolveConsentTimestamps(
   return { grantedAt, revokedAt: newStatus === 'revoked' ? now : null }
 }
 
+/** Withdraws, with its own audit row, each yes the person gave to a single product. */
+async function withdrawProductGrants(
+  tx: Pick<ServiceContext['db'], 'insert' | 'update'>,
+  identifier: string,
+  input: CaptureConsentInput,
+  actor: string | null,
+  now: Date,
+): Promise<void> {
+  const withdrawn = await tx
+    .update(consentRecords)
+    .set({
+      status: 'revoked',
+      revokedAt: now,
+      source: input.source,
+      evidence: input.evidence ?? null,
+    })
+    .where(
+      and(
+        eq(consentRecords.identifier, identifier),
+        eq(consentRecords.channel, input.channel),
+        ne(consentRecords.product, CONSENT_ALL_PRODUCTS),
+        eq(consentRecords.status, 'granted'),
+      ),
+    )
+    .returning({ id: consentRecords.id })
+  if (withdrawn.length === 0) return
+  await tx.insert(consentAudit).values(
+    withdrawn.map(({ id }) => ({
+      consentRecordId: id,
+      action: input.action,
+      previousStatus: 'granted',
+      newStatus: 'revoked',
+      source: input.source,
+      evidence: input.evidence ?? null,
+      actor,
+    })),
+  )
+}
+
 /**
  * Channel-scoped marketing consent (LFPDPPP Art. 7) with double opt-in and a
  * full audit trail. Suppression (SuppressionService) always wins over any
@@ -104,14 +152,40 @@ function resolveConsentTimestamps(
 export class ConsentService {
   constructor(private readonly ctx: ServiceContext) {}
 
-  async getConsent(identifier: string, channel: ConsentChannel): Promise<ConsentRecord | null> {
+  /** The person's general answer or, with `product`, their answer for that product alone. */
+  async getConsent(
+    identifier: string,
+    channel: ConsentChannel,
+    product: string = CONSENT_ALL_PRODUCTS,
+  ): Promise<ConsentRecord | null> {
     const normalized = normalizeConsentIdentifier(identifier)
     const [record] = await this.ctx.db
       .select()
       .from(consentRecords)
-      .where(and(eq(consentRecords.identifier, normalized), eq(consentRecords.channel, channel)))
+      .where(
+        and(
+          eq(consentRecords.identifier, normalized),
+          eq(consentRecords.channel, channel),
+          eq(consentRecords.product, product),
+        ),
+      )
       .limit(1)
     return record ?? null
+  }
+
+  /**
+   * The record that decides whether `product` may write to the person: a yes to
+   * that product when there is one, else the general answer. A general
+   * withdrawal also withdraws every product's yes (`capture`), so a yes found
+   * here was given after it.
+   */
+  async getConsentForProduct(
+    identifier: string,
+    channel: ConsentChannel,
+    product: string | null,
+  ): Promise<ConsentRecord | null> {
+    const own = product ? await this.getConsent(identifier, channel, product) : null
+    return own?.status === 'granted' ? own : this.getConsent(identifier, channel)
   }
 
   async listForContact(contactId: string): Promise<ConsentRecord[]> {
@@ -128,6 +202,7 @@ export class ConsentService {
    * confirmation token is returned so the caller can deliver it — only its
    * hash is persisted. A dated grant or opt-in request that precedes the
    * recorded withdrawal returns the revoked record unchanged, with no token.
+   * A `revoke` also withdraws every yes the person gave to a single product.
    */
   async capture(input: CaptureConsentInput): Promise<CaptureConsentResult> {
     const identifier = normalizeConsentIdentifier(input.identifier)
@@ -140,9 +215,18 @@ export class ConsentService {
     if (!input.source) {
       throw new ValidationError('Consent source is required')
     }
+    const product = input.product ?? CONSENT_ALL_PRODUCTS
+    const isGeneral = product === CONSENT_ALL_PRODUCTS
+    if (!isGeneral && input.action !== 'grant') {
+      throw new ValidationError(`Only a grant can be for one product, not ${input.action}`)
+    }
 
-    const existing = await this.getConsent(identifier, input.channel)
+    const existing = await this.getConsent(identifier, input.channel, product)
     if (existing && precedesWithdrawal(existing, input)) return { record: existing }
+    if (!isGeneral) {
+      const general = await this.getConsent(identifier, input.channel)
+      if (general && precedesWithdrawal(general, input)) return { record: general }
+    }
     const currentStatus = (existing?.status as ConsentStatus | undefined) ?? null
     const newStatus = nextConsentStatus(currentStatus, input.action)
     if (!newStatus) {
@@ -152,6 +236,7 @@ export class ConsentService {
     }
 
     const now = new Date()
+    const actor = input.actor ?? (actorIdOf(this.ctx.auth) || null)
     const issued = issueDoubleOptIn(input.action, now)
     const doubleOptIn = issued.doubleOptIn
 
@@ -163,6 +248,7 @@ export class ConsentService {
     const values = {
       identifier,
       channel: input.channel,
+      product,
       status: newStatus,
       source: input.source,
       evidence: input.evidence ?? null,
@@ -198,8 +284,9 @@ export class ConsentService {
         newStatus,
         source: input.source,
         evidence: input.evidence ?? null,
-        actor: input.actor ?? (actorIdOf(this.ctx.auth) || null),
+        actor,
       })
+      if (input.action === 'revoke') await withdrawProductGrants(tx, identifier, input, actor, now)
 
       return row
     })
@@ -264,9 +351,10 @@ export class ConsentService {
 
   /**
    * Combined permission check: suppression first (it always wins), then the
-   * channel consent record. Legacy fallback to `contacts.marketingConsent`
-   * is handled by the campaign send gate, not here — this reflects only the
-   * explicit consent model.
+   * general consent record of the channel: a yes to a single product is not
+   * a yes to the product that asks here. Legacy fallback to
+   * `contacts.marketingConsent` is handled by the campaign send gate, not
+   * here — this reflects only the explicit consent model.
    */
   async checkPermission(identifier: string, channel: ConsentChannel): Promise<ConsentPermission> {
     const normalized = normalizeConsentIdentifier(identifier)

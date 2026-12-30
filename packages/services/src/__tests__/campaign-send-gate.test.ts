@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  campaignProduct,
   checkCampaignSendEligibility,
   consentChannelForOutreach,
   evaluateContactEligibility,
@@ -128,6 +129,20 @@ describe('consentChannelForOutreach', () => {
   })
 })
 
+describe('campaignProduct', () => {
+  it('is the prefix of the SKU key', () => {
+    expect(campaignProduct('avala__issuer')).toBe('avala')
+    expect(campaignProduct('Dhanam__essentials')).toBe('dhanam')
+    expect(campaignProduct('forge-sight__pro__annual')).toBe('forge-sight')
+  })
+
+  it('is null without a SKU of that form', () => {
+    for (const key of [null, undefined, '', 'avala', 'avala_issuer', '__issuer', 'a b__c']) {
+      expect(campaignProduct(key)).toBeNull()
+    }
+  })
+})
+
 describe('checkCampaignSendEligibility (integration with consent models)', () => {
   function sequenceResults(db: MockDatabase, results: unknown[]) {
     let call = 0
@@ -202,6 +217,35 @@ describe('checkCampaignSendEligibility (integration with consent models)', () =>
       contactId: 'contact-001',
     })
     expect(result.eligible).toBe(true)
+  })
+
+  it("a yes to the campaign's own product is enough", async () => {
+    const ctx = createTestContext()
+    sequenceResults(ctx.mockDb, [
+      [makeCampaign({ channel: 'email', skuKey: 'avala__issuer' })],
+      [{ ...contact, marketingConsent: false }],
+      [],
+      [{ status: 'granted', product: 'avala' }], // the yes to this product
+      [], // suppression entries
+    ])
+    const input = { campaignId: 'campaign-001', contactId: 'contact-001' }
+    expect((await checkCampaignSendEligibility(ctx, input)).eligible).toBe(true)
+  })
+
+  it('a withdrawn yes to the product leaves the general answer in charge', async () => {
+    const ctx = createTestContext()
+    sequenceResults(ctx.mockDb, [
+      [makeCampaign({ channel: 'email', skuKey: 'avala__issuer' })],
+      [contact],
+      [],
+      [{ status: 'revoked', product: 'avala' }],
+      [{ status: 'revoked', product: 'all' }],
+      [],
+    ])
+    const input = { campaignId: 'campaign-001', contactId: 'contact-001' }
+    expect((await checkCampaignSendEligibility(ctx, input)).reasons).toEqual([
+      'channel_consent_revoked',
+    ])
   })
 
   // Attribution join key (RFC 0035 P4): fortuna_signal_id / utm_content live in

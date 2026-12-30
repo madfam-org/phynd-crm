@@ -71,12 +71,13 @@ describe('recordAvalaNewsConsent', () => {
     mocks.capture.mockReset().mockResolvedValue({})
   })
 
-  it('grants email consent with the words, the date and where the box was', async () => {
+  it('grants email consent for Avala alone, with the words, the date and where the box was', async () => {
     expect(await recordAvalaNewsConsent(ctx, input)).toBe(true)
     expect(mocks.capture).toHaveBeenCalledTimes(1)
     expect(mocks.capture).toHaveBeenCalledWith({
       identifier: 'persona@example.test',
       channel: 'email',
+      product: 'avala',
       action: 'grant',
       source: 'avala_form',
       evidence: WORDS,
@@ -101,8 +102,10 @@ describe('recordAvalaNewsConsent', () => {
   })
 
   it('writes nothing again when the event is retried after its consent was stored', async () => {
+    // Looks at the yes to Avala, not at the general answer.
     mocks.getConsent.mockResolvedValue({ status: 'granted', metadata: { event_id: 'event-1' } })
     expect(await recordAvalaNewsConsent(ctx, input)).toBe(true)
+    expect(mocks.getConsent).toHaveBeenCalledWith('persona@example.test', 'email', 'avala')
     expect(mocks.capture).not.toHaveBeenCalled()
   })
 

@@ -5,7 +5,7 @@ import { createId } from './utils'
 // ---------------------------------------------------------------------------
 // LFPDPPP-grade marketing consent (Art. 7) — channel-scoped consent records.
 //
-// One current-state row per (identifier, channel). `identifier` is a
+// One current-state row per (identifier, channel, product). `identifier` is a
 // lowercase email address (channel=email) or E.164 phone (channel=sms /
 // whatsapp). Every transition is appended to `consent_audit` so the full
 // evidence trail survives status changes.
@@ -21,6 +21,9 @@ export const consentRecords = pgTable(
     identifier: varchar('identifier', { length: 255 }).notNull(),
     // email | sms | whatsapp
     channel: varchar('channel', { length: 16 }).notNull(),
+    // 'all' = the person's general answer, for every product. A product key
+    // (the SKU prefix, e.g. 'avala') = a yes to that product's messages only.
+    product: varchar('product', { length: 32 }).notNull().default('all'),
     // granted | revoked | pending_double_opt_in
     status: varchar('status', { length: 32 }).notNull().default('pending_double_opt_in'),
     // Where the latest transition came from (e.g. dhanam_signup_form,
@@ -44,7 +47,11 @@ export const consentRecords = pgTable(
       .$onUpdate(() => new Date()),
   },
   (table) => [
-    uniqueIndex('consent_records_identifier_channel_uniq').on(table.identifier, table.channel),
+    uniqueIndex('consent_records_identifier_channel_product_uniq').on(
+      table.identifier,
+      table.channel,
+      table.product,
+    ),
     index('consent_records_contact_id_idx').on(table.contactId),
     index('consent_records_token_hash_idx').on(table.doubleOptInTokenHash),
   ],

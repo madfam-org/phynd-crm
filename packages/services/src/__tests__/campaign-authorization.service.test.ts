@@ -17,6 +17,7 @@ vi.mock('drizzle-orm', () => ({
   inArray: vi.fn((col: unknown, vals: unknown) => ({ _tag: 'inArray', col, vals })),
   isNotNull: vi.fn((col: unknown) => ({ _tag: 'isNotNull', col })),
   isNull: vi.fn((col: unknown) => ({ _tag: 'isNull', col })),
+  or: vi.fn((...args: unknown[]) => ({ _tag: 'or', args })),
   sql: vi.fn((...args: unknown[]) => ({ _tag: 'sql', args })),
 }))
 
@@ -39,6 +40,7 @@ vi.mock('@phynd/db/schema', () => ({
   consentRecords: {
     identifier: 'consent_records.identifier',
     channel: 'consent_records.channel',
+    product: 'consent_records.product',
     status: 'consent_records.status',
   },
   suppressionEntries: {

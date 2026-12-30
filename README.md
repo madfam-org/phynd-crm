@@ -20,7 +20,7 @@ discover demand, price it, take payment, and grant access. Phynd owns the two qu
 *are we permitted to contact this person at all?* and *which outreach produced this paying customer?*
 
 - **Consent** — system of record for marketing consent under Mexico's LFPDPPP, scoped per identifier and channel,
-  with an audit trail on every transition.
+  with an audit trail on every transition. A yes whose words name one product opens only that product's campaigns.
 - **Double opt-in** — a captured address is not a contactable address until the holder confirms it.
 - **Suppression** — a cross-product suppression list that outranks any consent record. Suppression always wins.
 - **One-click unsubscribe** — RFC-8058 unsubscribe support on outbound email.

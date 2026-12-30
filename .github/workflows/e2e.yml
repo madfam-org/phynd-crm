@@ -68,6 +68,16 @@ jobs:
         env:
           PHYND_LEAD_TRANSFER_IT_DATABASE_URL: postgresql://phynd:phynd@localhost:5432/phynd_crm
           PHYND_LEAD_TRANSFER_IT_REQUIRED: "true"
+      - name: Avala news consent integration test (Postgres)
+        # A ticked box with its words becomes a granted email consent the send
+        # gate accepts; an untouched box, a yes without words, a repeat and a
+        # person who unsubscribed do not. The test creates and migrates its own
+        # database (phynd_crm_avala_consent_it) with scripts/db-migrate.mjs.
+        # REQUIRED makes it fail, not skip, if the URL is missing.
+        run: pnpm --filter @phynd/web exec vitest run src/app/api/webhooks/avala/__tests__/news-consent-postgres.integration.test.ts
+        env:
+          PHYND_AVALA_CONSENT_IT_DATABASE_URL: postgresql://phynd:phynd@localhost:5432/phynd_crm
+          PHYND_AVALA_CONSENT_IT_REQUIRED: "true"
       - run: pnpm --filter @phynd/web exec playwright install --with-deps chromium
       - run: pnpm --filter @phynd/web test:e2e
         env:

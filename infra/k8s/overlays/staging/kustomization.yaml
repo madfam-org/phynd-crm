@@ -18,7 +18,7 @@ images:
 - digest: sha256:17b08cf2c383c9774a6be40e814ceab54ac4fba52ca566e9e24036bd0cc9bc7b
   name: ghcr.io/madfam-org/phynd-crm/web
   newName: ghcr.io/madfam-org/phynd-crm/web
-- digest: sha256:7ec8133c1599ff7cd5c04e7adf3ab4aed3b6255e5777c0e972d152ffc33e6433
+- digest: sha256:de865bf6fdf36368ae21a11e32dcc48c7b8125cfc939069578aff09c44693797
   name: ghcr.io/madfam-org/phynd-crm/worker
   newName: ghcr.io/madfam-org/phynd-crm/worker
 

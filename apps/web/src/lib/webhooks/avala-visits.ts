@@ -106,10 +106,14 @@ export async function joinAvalaSignInVisits(
 }
 
 /** On a shared computer, signing out ends whom the browser's visits join. */
-export async function endAvalaSignIn(ctx: ServiceContext, payload: Payload) {
+export async function endAvalaSignIn(ctx: ServiceContext, event: AvalaEvent, payload: Payload) {
   const externalSessionId = readString(payload.sessionId)
   if (!externalSessionId) return
-  await new VisitorTrackingService(ctx).stopFollowing(AVALA_PRODUCT, externalSessionId)
+  await new VisitorTrackingService(ctx).signOut(
+    AVALA_PRODUCT,
+    externalSessionId,
+    readDate(event.occurred_at),
+  )
 }
 
 /** The visitor turned measurement off in this browser. */

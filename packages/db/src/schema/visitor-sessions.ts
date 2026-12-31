@@ -39,9 +39,11 @@ export const visitorSessions = pgTable(
     contactId: text('contact_id').references(() => contacts.id),
     identified: boolean('identified').notNull().default(false),
     attachedAt: timestamp('attached_at', { withTimezone: true }),
-    // Set only while the later visits of a browser join this row: a hash of its
-    // product and random id, never the id itself, and until when.
+    // Set only while the visits a browser reports join this row: a hash of its
+    // product and random id, never the id itself, and the moments between which
+    // a visit was made to join it, whenever it arrives.
     followsBrowser: varchar('follows_browser', { length: 64 }),
+    followFrom: timestamp('follow_from', { withTimezone: true }),
     followUntil: timestamp('follow_until', { withTimezone: true }),
     ipCity: varchar('ip_city', { length: 100 }),
     ipCountry: varchar('ip_country', { length: 100 }),

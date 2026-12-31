@@ -50,6 +50,11 @@ interface VisitedPage {
 }
 
 type SessionRow = typeof visitorSessions.$inferSelect
+/** The first and last moment at which a visit was made to join a person. */
+interface Span {
+  from: Date
+  until: Date
+}
 type BrowserReport = VisitDetails & {
   externalSessionId: string
   product: string
@@ -58,6 +63,9 @@ type BrowserReport = VisitDetails & {
 }
 
 const daysFrom = (moment: Date, days: number) => new Date(moment.getTime() + days * DAY_MS)
+const latest = (moment: Date, other?: Date | null) => (other && other > moment ? other : moment)
+const earliest = (moment: Date | null | undefined, other: Date) =>
+  moment && moment > other ? other : moment
 
 /** What `follows_browser` holds: it finds the browser again without keeping its id. */
 export function browserKey(product: string, externalSessionId: string): string {
@@ -270,11 +278,12 @@ export class VisitorTrackingService {
     convertedAt: Date,
     key: string | null,
   ): Promise<SessionRow> {
-    const until = key ? await this.follow(key, attached.id, convertedAt) : null
+    const span = (key ? await this.follow(key, attached, convertedAt) : null) ?? {
+      from: daysFrom(convertedAt, -VISIT_JOIN_DAYS),
+      until: convertedAt,
+    }
     if (!browserId) return attached
-    return (
-      (await this.moveVisits(browserId, attached.id, convertedAt, until ?? convertedAt)) ?? attached
-    )
+    return (await this.moveVisits(browserId, attached.id, span)) ?? attached
   }
 
   private async getAttached(attachedId: string) {
@@ -291,15 +300,15 @@ export class VisitorTrackingService {
     return attached ?? null
   }
 
-  /** Moves a browser's visits of the days before a conversion, and up to `until`, to a person. */
-  private async moveVisits(browserId: string, attachedId: string, convertedAt: Date, until: Date) {
+  /** Moves the visits a browser made in that time to a person. */
+  private async moveVisits(browserId: string, attachedId: string, { from, until }: Span) {
     const moved = await this.ctx.db
       .update(visitorPageViews)
       .set({ sessionId: attachedId })
       .where(
         and(
           eq(visitorPageViews.sessionId, browserId),
-          gte(visitorPageViews.viewedAt, daysFrom(convertedAt, -VISIT_JOIN_DAYS)),
+          gte(visitorPageViews.viewedAt, from),
           lte(visitorPageViews.viewedAt, until),
         ),
       )
@@ -370,30 +379,46 @@ export class VisitorTrackingService {
   }
 
   /**
-   * From this conversion on, the browser's visits join `sessionId`, instead of
-   * whoever they joined before. Returns until when, or null if the browser
-   * already follows a newer conversion.
+   * From this conversion on, the visits the browser reports join `row`, instead
+   * of whoever they joined before. Returns between which moments a visit was
+   * made to join it, or null if the browser already follows a newer conversion.
+   *
+   * A visit can arrive late: a page is reported when it is left, after the form
+   * it holds was sent. The days before the conversion count too, except the
+   * time in which the browser's visits were another person's.
    */
-  private async follow(key: string, sessionId: string, convertedAt: Date): Promise<Date | null> {
+  private async follow(key: string, row: SessionRow, convertedAt: Date): Promise<Span | null> {
     const [current] = await this.ctx.db
-      .select({ id: visitorSessions.id, endedAt: visitorSessions.endedAt })
+      .select()
       .from(visitorSessions)
       .where(eq(visitorSessions.followsBrowser, key))
       .limit(1)
       .for('update')
-    if (current && current.id !== sessionId) {
+    if (current && current.id !== row.id) {
       if (current.endedAt && current.endedAt > convertedAt) return null
       await this.ctx.db
         .update(visitorSessions)
-        .set({ followsBrowser: null, followUntil: null })
+        .set({ followsBrowser: null, followFrom: null, followUntil: null })
         .where(eq(visitorSessions.id, current.id))
     }
-    const until = daysFrom(convertedAt, VISIT_JOIN_DAYS)
+    const theirsFrom =
+      current?.contactId === row.contactId
+        ? current?.followFrom
+        : earliest(current?.followUntil, convertedAt)
+    const span = {
+      from: latest(daysFrom(convertedAt, -VISIT_JOIN_DAYS), theirsFrom),
+      until: daysFrom(convertedAt, VISIT_JOIN_DAYS),
+    }
     await this.ctx.db
       .update(visitorSessions)
-      .set({ followsBrowser: key, followUntil: until, endedAt: convertedAt })
-      .where(eq(visitorSessions.id, sessionId))
-    return until
+      .set({
+        followsBrowser: key,
+        followFrom: span.from,
+        followUntil: span.until,
+        endedAt: convertedAt,
+      })
+      .where(eq(visitorSessions.id, row.id))
+    return span
   }
 
   /** Sets a row's number of visits, their time and its start from the visits it holds. */
@@ -414,7 +439,7 @@ export class VisitorTrackingService {
   /**
    * Stores one visit a product reports. It lands on the browser's row, which
    * has no name, unless the browser's later visits join a person and it was
-   * made between their last form or sign-in and `follow_until`.
+   * made between `follow_from` and `follow_until`, whenever it arrives.
    */
   async recordVisit(
     visit: VisitDetails & { externalSessionId: string; product?: string; startedAt: Date },
@@ -429,7 +454,7 @@ export class VisitorTrackingService {
         laterVisitsJoin(product) && browser.deviceType !== PROGRAM_DEVICE
           ? await service.followedBy(browserKey(product, visit.externalSessionId))
           : null
-      const theirs = pages.filter((page) => person !== null && isLaterVisit(page, person))
+      const theirs = pages.filter((page) => person !== null && isWithin(page, person))
       if (person) await service.storePages(person.id, theirs)
       await service.storePages(
         browser.id,
@@ -443,7 +468,7 @@ export class VisitorTrackingService {
     const [person] = await this.ctx.db
       .select({
         id: visitorSessions.id,
-        endedAt: visitorSessions.endedAt,
+        followFrom: visitorSessions.followFrom,
         followUntil: visitorSessions.followUntil,
       })
       .from(visitorSessions)
@@ -453,14 +478,30 @@ export class VisitorTrackingService {
     return person ?? null
   }
 
-  /** The person signed out: the browser's visits from now on carry no name. */
-  async stopFollowing(product: string, externalSessionId: string) {
-    const ended = await this.ctx.db
+  /**
+   * The person signed out: the browser's visits after `at` carry no name. Those
+   * made before still join them if they arrive later. A sign-out older than the
+   * last form or sign-in ends nothing.
+   */
+  async signOut(product: string, externalSessionId: string, at: Date) {
+    await this.ctx.db
       .update(visitorSessions)
-      .set({ followsBrowser: null, followUntil: null })
+      .set({ followUntil: at })
+      .where(
+        and(
+          eq(visitorSessions.followsBrowser, browserKey(product, externalSessionId)),
+          lte(visitorSessions.endedAt, at),
+          gte(visitorSessions.followUntil, at),
+        ),
+      )
+  }
+
+  /** Forgets whom the browser's visits join: none that arrives from now on does. */
+  async stopFollowing(product: string, externalSessionId: string) {
+    await this.ctx.db
+      .update(visitorSessions)
+      .set({ followsBrowser: null, followFrom: null, followUntil: null })
       .where(eq(visitorSessions.followsBrowser, browserKey(product, externalSessionId)))
-      .returning({ id: visitorSessions.id })
-    return ended.length > 0
   }
 
   private async storePages(sessionId: string, pages: VisitedPage[]) {
@@ -558,16 +599,13 @@ const isSite = (referrer: string | null): referrer is string =>
 
 const isLaterThan = (moment: Date, other: Date | null) => other !== null && moment > other
 
-function isLaterVisit(
+function isWithin(
   page: VisitedPage,
-  person: { endedAt: Date | null; followUntil: Date | null },
+  { followFrom, followUntil }: { followFrom: Date | null; followUntil: Date | null },
 ): boolean {
   const viewedAt = page.viewedAt ?? new Date()
   return (
-    person.endedAt !== null &&
-    person.followUntil !== null &&
-    viewedAt >= person.endedAt &&
-    viewedAt <= person.followUntil
+    followFrom !== null && followUntil !== null && viewedAt >= followFrom && viewedAt <= followUntil
   )
 }
 

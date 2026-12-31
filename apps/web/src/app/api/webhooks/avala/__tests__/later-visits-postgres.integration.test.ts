@@ -155,7 +155,8 @@ describe.skipIf(!ENABLED)('visits after a form or sign-in, refusal and terms, on
       await visit('/antes', at(-1))
       await visit('/entre', at(1))
       await form('lead-2', LUIS, at(2))
-      await visit('/muy-antes', at(-3))
+      // Late, and outside the days before Luis's form: only Ana's reaches it.
+      await visit('/muy-antes', at(-89))
       await form('lead-1', ANA)
       await visit('/despues', at(3))
       expect(await joinedPages(LUIS)).toEqual(['/antes', '/entre', '/despues'])
@@ -169,6 +170,43 @@ describe.skipIf(!ENABLED)('visits after a form or sign-in, refusal and terms, on
       await visit('/fuera', at(0, 180))
       expect(await joinedPages(ANA)).toEqual(['/dentro'])
       expect(await namelessPages()).toEqual(['/fuera'])
+    })
+
+    it('joins a page left after its form or after signing out, by when it was opened', async () => {
+      await form('lead-1', ANA)
+      await visit('/formulario', at(0, -120))
+      await visit('/hace-91-dias', at(-91))
+      await send('user.logout', at(1), { sessionId: BROWSER })
+      await visit('/abierta-antes-de-salir', at(1, -30))
+      await visit('/abierta-al-salir', at(1, 1))
+      expect(await joinedPages(ANA)).toEqual(['/formulario', '/abierta-antes-de-salir'])
+      expect(await namelessPages()).toEqual(['/hace-91-dias', '/abierta-al-salir'])
+    })
+
+    it('a sign-out that arrives after the next sign-in ends nothing', async () => {
+      await signIn(ANA, at(0))
+      await signIn(ANA, at(2))
+      await send('user.logout', at(1), { sessionId: BROWSER })
+      await visit('/dentro', at(3))
+      expect(await joinedPages(ANA)).toEqual(['/dentro'])
+    })
+
+    it('never gives the next person a late page of the one before', async () => {
+      await signIn(ANA, at(0))
+      await send('user.logout', at(1), { sessionId: BROWSER })
+      await form('lead-2', LUIS, at(3))
+      await visit('/de-ana', at(0, 60))
+      await visit('/entre-los-dos', at(2))
+      // Neither his next form nor his next sign-in brings it.
+      await form('lead-3', LUIS, at(4))
+      await signIn(LUIS, at(5))
+      expect(await joinedPages(LUIS)).toEqual(['/entre-los-dos'])
+      // He never signed out: a late page of his time is not hers either.
+      await signIn(ANA, at(6))
+      await visit('/de-luis', at(5, 60))
+      await signIn(ANA, at(7))
+      expect(await joinedPages(ANA)).toEqual([])
+      expect(await namelessPages()).toEqual(['/de-ana', '/de-luis'])
     })
 
     it('joins nothing on a sign-in Avala does not vouch for', async () => {
@@ -595,7 +633,8 @@ describe.skipIf(!ENABLED)('visits after a form or sign-in, refusal and terms, on
       vi.stubEnv('PHYND_CRM_LATER_VISITS_PRODUCTS', 'avala')
       await form('lead-1', ANA)
       expect(await terms().apply(at(89))).toMatchObject({ endedFollows: 0 })
-      expect(await terms().apply(at(91))).toMatchObject({ endedFollows: 1 })
+      expect(await terms().apply(at(90, 3600))).toMatchObject({ endedFollows: 0 })
+      expect(await terms().apply(at(92))).toMatchObject({ endedFollows: 1 })
       expect((await rowsOf(ANA))[0]).toMatchObject({ followsBrowser: null })
     })
   })

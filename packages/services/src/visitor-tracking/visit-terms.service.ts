@@ -35,7 +35,9 @@ function pastTerm(now: Date) {
       and coalesce(s.follow_until, '-infinity') < ${at}
       and case when s.contact_id is null then s.started_at < ${nameless}
         else coalesce(s.attached_at, s.created_at) < ${joined} end`,
-    endedFollows: sql`s.follows_browser is not null and s.follow_until < ${at}`,
+    // One more day, for the visits made before the end that arrive after it.
+    endedFollows: sql`s.follows_browser is not null
+      and s.follow_until < ${at}::timestamptz - interval '1 day'`,
   }
 }
 
@@ -108,7 +110,7 @@ export class VisitTermsService {
 
   private async endFollows(past: ReturnType<typeof sql>): Promise<number> {
     const rows = await this.ctx.db.execute(sql`
-      update visitor_sessions s set follows_browser = null, follow_until = null
+      update visitor_sessions s set follows_browser = null, follow_from = null, follow_until = null
       where ${past} returning s.id`)
     return rows.length
   }

@@ -43,6 +43,7 @@ vi.mock('@phynd/db/schema', () => ({
     endedAt: 'visitorSessions.endedAt',
     externalSessionId: 'visitorSessions.externalSessionId',
     followsBrowser: 'visitorSessions.followsBrowser',
+    followFrom: 'visitorSessions.followFrom',
     id: 'visitorSessions.id',
     identified: 'visitorSessions.identified',
     pageViewCount: 'visitorSessions.pageViewCount',

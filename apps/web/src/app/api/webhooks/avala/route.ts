@@ -213,7 +213,7 @@ async function processAvalaEvent(event: AvalaWebhookEnvelope): Promise<void> {
       await forgetAvalaBrowser(ctx, payload)
       return
     case 'avala.user.logout':
-      await endAvalaSignIn(ctx, payload)
+      await endAvalaSignIn(ctx, event, payload)
       return
     case 'avala.conversion.tracked':
       await handleConversionTracked(ctx, event, payload)

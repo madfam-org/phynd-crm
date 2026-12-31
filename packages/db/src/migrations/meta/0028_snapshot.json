@@ -1,5 +1,5 @@
 {
-  "id": "8463e8ac-fb7d-4e4e-8c05-5285a0b4ca4d",
+  "id": "76571a50-7763-46ef-9889-a5c53e599e30",
   "prevId": "e82d61f8-2d54-4c8f-91f3-fcbef9e3b6b8",
   "version": "7",
   "dialect": "postgresql",
@@ -6715,6 +6715,12 @@
         "follows_browser": {
           "name": "follows_browser",
           "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "follow_from": {
+          "name": "follow_from",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },

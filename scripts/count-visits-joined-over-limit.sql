@@ -1,8 +1,8 @@
 -- Visits that were joined to a person before the limit existed: how many, and
 -- how many fall outside it. Read before deciding what to do with those rows.
 --
--- STATUS: written, not run on staging or production. Reading production needs
--- the owner's word.
+-- Reading production needs the owner's word. The visits it reports outside the
+-- limit are untied by scripts/untie-visits-over-limit.mjs, also on that word.
 --
 -- One SELECT. It writes nothing and returns counts only: no name, address,
 -- page or identifier. It gives the same answer before and after migration

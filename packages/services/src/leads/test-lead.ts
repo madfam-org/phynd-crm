@@ -35,6 +35,14 @@ export function isTestLead(input: {
   return new RegExp(TEST_NAME_PATTERN, 'i').test(input.name ?? '')
 }
 
+/** SQL: the contact is test traffic by rule. Never null, so `not` works on it. */
+export function testContactCondition(): SQL {
+  return sql`coalesce(${or(
+    sql`lower(trim(${contacts.email})) ~ ${TEST_EMAIL_PATTERN}`,
+    sql`${contacts.name} ~* ${TEST_NAME_PATTERN}`,
+  )}, false)`
+}
+
 /**
  * SQL: the lead is test traffic by rule or carries the tag. For a query that
  * joins `contacts` (a left join is fine). Never null, so `not` works on it.

@@ -19,6 +19,7 @@ import { notificationsRouter } from './routers/notifications'
 import { offersRouter } from './routers/offers'
 import { opportunitiesRouter } from './routers/opportunities'
 import { ordersRouter } from './routers/orders'
+import { organizationsRouter } from './routers/organizations'
 import { paymentEvidenceRouter } from './routers/payment-evidence'
 import { pipelinesRouter } from './routers/pipelines'
 import { preferencesRouter } from './routers/preferences'
@@ -55,6 +56,7 @@ export const appRouter = router({
   offers: offersRouter,
   opportunities: opportunitiesRouter,
   orders: ordersRouter,
+  organizations: organizationsRouter,
   paymentEvidence: paymentEvidenceRouter,
   pipelines: pipelinesRouter,
   preferences: preferencesRouter,

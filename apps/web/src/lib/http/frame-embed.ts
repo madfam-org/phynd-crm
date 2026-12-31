@@ -4,6 +4,7 @@ export const SELVA_FRAME_ANCESTORS =
 export const DASHBOARD_EMBED_PREFIXES = [
   '/overview',
   '/contacts',
+  '/organizations',
   '/leads',
   '/opportunities',
   '/pipeline',

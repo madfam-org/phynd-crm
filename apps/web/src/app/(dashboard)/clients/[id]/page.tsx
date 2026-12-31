@@ -6,6 +6,7 @@ import { ContactEngagementsPanel } from '@/components/engagements/contact-engage
 import { FederationHealthBanner } from '@/components/federation/federation-health-banner'
 import { KarafielCompliancePanel } from '@/components/federation/karafiel-compliance-panel'
 import { NotesPanel } from '@/components/notes/notes-panel'
+import { OrganizationLink } from '@/components/organizations/organization-link'
 import { TagsPanel } from '@/components/tags/tags-panel'
 import { Badge } from '@/components/ui/badge'
 import { getServerCaller } from '@/lib/trpc/server'
@@ -173,7 +174,13 @@ export default async function ClientProfilePage({ params }: ClientProfilePagePro
             <div>
               <h2 className="text-xl font-semibold">{contact.name}</h2>
               <p className="text-sm text-muted-foreground">
-                {contact.email} {contact.company && `| ${contact.company}`}
+                {contact.email}
+                {contact.company && (
+                  <>
+                    {' | '}
+                    <OrganizationLink company={contact.company} companyKey={contact.companyKey} />
+                  </>
+                )}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">{addressLine(contact)}</p>
             </div>

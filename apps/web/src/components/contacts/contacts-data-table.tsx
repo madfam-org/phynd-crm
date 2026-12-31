@@ -1,5 +1,6 @@
 'use client'
 
+import { OrganizationLink } from '@/components/organizations/organization-link'
 import { Badge } from '@/components/ui/badge'
 import { BulkActionsToolbar } from '@/components/ui/bulk-actions-toolbar'
 import { Button } from '@/components/ui/button'
@@ -111,7 +112,12 @@ export function ContactsDataTable({ initialData }: ContactsDataTableProps) {
     },
     { id: 'email', header: 'Email', cell: (row) => row.email ?? '—' },
     { id: 'phone', header: 'Phone', cell: (row) => row.phone ?? '—' },
-    { id: 'company', header: 'Company', cell: (row) => row.company ?? '—' },
+    {
+      id: 'company',
+      header: 'Company',
+      cell: (row) =>
+        row.company ? <OrganizationLink company={row.company} companyKey={row.companyKey} /> : '—',
+    },
     {
       id: 'status',
       header: 'Status',

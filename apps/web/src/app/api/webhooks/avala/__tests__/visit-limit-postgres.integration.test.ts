@@ -186,10 +186,11 @@ describe.skipIf(!ENABLED)('the visits an Avala form joins to a person, on Postgr
     await visit('/posterior', at(0, 1))
     await form('lead-1', ANA)
     expect(await joinedPages(ANA)).toEqual(['/antes'])
-    // An earlier visit that arrives after the form keeps no name either.
-    await visit('/entregada-tarde', at(-1))
-    expect(await joinedPages(ANA)).toEqual(['/antes'])
-    expect(await namelessPages()).toEqual(['/entregada-tarde', '/posterior'])
+    // An earlier visit that arrives after the form joins; one outside its days does not.
+    await visit('/entregada-tarde', at(-1, 1))
+    await visit('/muy-antigua', at(-91))
+    expect(await joinedPages(ANA)).toEqual(['/antes', '/entregada-tarde'])
+    expect(await namelessPages()).toEqual(['/muy-antigua', '/posterior'])
   })
 
   it('joins only the product of the form, even when another one gave the browser the same id', async () => {
@@ -239,7 +240,7 @@ describe.skipIf(!ENABLED)('the visits an Avala form joins to a person, on Postgr
     await form('lead-1', ANA)
     // Avala sends it again because the first answer was lost or failed.
     await db.delete(webhookEvents).where(eq(webhookEvents.eventType, 'avala.lead.captured'))
-    await visit('/entregada-tarde', at(0, -1))
+    await visit('/posterior', at(0, 1))
     await form('lead-1', ANA)
 
     expect(await joinedPages(ANA)).toEqual(['/antes'])

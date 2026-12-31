@@ -55,9 +55,10 @@ async function recordVisit(
 }
 
 /**
- * Joins a form's visits on Avala to the person who sent it. The browser's id on
- * the form is used to find them and is not kept beside the person; without it
- * there are none.
+ * Joins a form's visits on Avala to the person who sent it, those that arrive
+ * after the form too. The browser's id on the form is used to find them. Beside
+ * the person only its hash stays, until a day after the last visit that can
+ * join. Without the id there are none.
  */
 export async function joinAvalaFormVisits(
   ctx: ServiceContext,

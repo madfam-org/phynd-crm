@@ -1,7 +1,6 @@
 import { getCacheManager } from '@/lib/federation/clients'
 import { resolveRedisUrl } from '@phynd/config/connections'
 import { getDb } from '@phynd/db'
-import { visitorPageViews } from '@phynd/db/schema'
 import { createLogger } from '@phynd/logging'
 import { VisitorTrackingService, createServiceContext } from '@phynd/services'
 import { Queue } from 'bullmq'
@@ -49,18 +48,18 @@ async function handleVisitorPageViewed(payload: Record<string, unknown>, tenantI
   // Always the browser's own row, never one already joined to a person.
   const session =
     (await service.getBrowserSession(externalSessionId, visit.product)) ??
-    (await service.upsertFromWebhook({ ...visit, pageViewCount: pageViews.length }))
+    (await service.upsertFromWebhook(visit))
   if (!session) return
 
-  const values = pageViews.map((pv) => ({
-    sessionId: session.id,
-    url: pv.url,
-    title: pv.title,
-    duration: pv.duration,
-    viewedAt: pv.viewedAt ? new Date(pv.viewedAt) : new Date(),
-  }))
-
-  await db.insert(visitorPageViews).values(values)
+  await service.recordPageViews(
+    session.id,
+    pageViews.map((pv) => ({
+      url: pv.url,
+      title: pv.title,
+      duration: pv.duration,
+      viewedAt: pv.viewedAt ? new Date(pv.viewedAt) : new Date(),
+    })),
+  )
 }
 
 async function handleVisitorIdentified(payload: Record<string, unknown>, tenantId: string) {

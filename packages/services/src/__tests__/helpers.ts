@@ -13,6 +13,7 @@ import type { ServiceContext } from '../context'
 export interface MockQueryBuilder {
   _result: unknown
   delete: ReturnType<typeof vi.fn>
+  for: ReturnType<typeof vi.fn>
   from: ReturnType<typeof vi.fn>
   groupBy: ReturnType<typeof vi.fn>
   innerJoin: ReturnType<typeof vi.fn>
@@ -35,6 +36,7 @@ export function createMockQueryBuilder(result: unknown = []): MockQueryBuilder {
   const builder: MockQueryBuilder = {
     _result: result,
     delete: vi.fn(),
+    for: vi.fn(),
     from: vi.fn(),
     groupBy: vi.fn(),
     innerJoin: vi.fn(),
@@ -57,6 +59,7 @@ export function createMockQueryBuilder(result: unknown = []): MockQueryBuilder {
   // Every chainable method returns the builder itself
   for (const method of [
     'delete',
+    'for',
     'from',
     'groupBy',
     'innerJoin',

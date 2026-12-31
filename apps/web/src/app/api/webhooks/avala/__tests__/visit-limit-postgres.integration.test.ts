@@ -426,6 +426,84 @@ describe.skipIf(!ENABLED)('the visits an Avala form joins to a person, on Postgr
     expect(await visits.identifySession(joined?.id ?? '', contactId)).toBeNull()
   })
 
+  describe('the number of visits a row shows', () => {
+    const numbers = async () =>
+      (await db.select().from(visitorSessions).orderBy(visitorSessions.createdAt)).map((row) => ({
+        named: row.contactId !== null,
+        visits: row.pageViewCount,
+      }))
+
+    it('is the number it holds: visits, searches, and what a form leaves behind', async () => {
+      await visit('/muy-antigua', at(-91))
+      expect(await numbers()).toEqual([{ named: false, visits: 1 }])
+      await visit('/una', at(-2))
+      await search('soldadura', at(-1))
+      expect(await numbers()).toEqual([{ named: false, visits: 3 }])
+
+      await form('lead-1', ANA)
+      expect(await numbers()).toEqual([
+        { named: false, visits: 1 },
+        { named: true, visits: 2 },
+      ])
+      await visit('/posterior', at(1))
+      expect(await numbers()).toEqual([
+        { named: false, visits: 2 },
+        { named: true, visits: 2 },
+      ])
+    })
+
+    it('counts every visit that arrives at the same moment', async () => {
+      await visit('/primera', at(-2))
+      await Promise.all(Array.from({ length: 12 }, (_, n) => visit(`/junta-${n}`, at(-1, n))))
+      expect(await numbers()).toEqual([{ named: false, visits: 13 }])
+    })
+
+    it('counts several visits stored at once', async () => {
+      const service = new VisitorTrackingService(serviceContext())
+      const row = await service.upsertFromWebhook({ externalSessionId: BROWSER, startedAt: at(-1) })
+      const pages = [{ url: 'https://a.test/' }, { url: 'https://b.test/' }]
+      await service.recordPageViews(row?.id ?? '', pages)
+      await service.recordPageViews(row?.id ?? '', pages)
+      expect(await numbers()).toEqual([{ named: false, visits: 4 }])
+    })
+
+    it('the migration corrects it on the rows already stored, and changes nothing else', async () => {
+      const { sessionId } = await rowJoinedBeforeTheLimit(
+        [
+          ['https://avala.studio/a', at(-3)],
+          ['https://avala.studio/b', at(4)],
+        ],
+        FORM_AT,
+      )
+      await visit('/una', at(1), 'browser-two')
+      await visit('/dos', at(2), 'browser-two')
+      await db.update(visitorSessions).set({ pageViewCount: 1 })
+      await db
+        .insert(visitorSessions)
+        .values({ externalSessionId: 'sin-visitas', startedAt: at(0), pageViewCount: 1 })
+      const read = async () => ({
+        sessions: await db.select().from(visitorSessions).orderBy(visitorSessions.id),
+        pages: await db.select().from(visitorPageViews).orderBy(visitorPageViews.id),
+      })
+      const before = await read()
+
+      const migration = readFileSync(
+        `${REPO_ROOT}packages/db/src/migrations/0027_recount_visits.sql`,
+        'utf8',
+      )
+      await db.execute(sql.raw(migration))
+
+      const expected: Record<string, number> = { 'browser-two': 2, 'sin-visitas': 0 }
+      expect(await read()).toEqual({
+        pages: before.pages,
+        sessions: before.sessions.map((row) => ({
+          ...row,
+          pageViewCount: row.id === sessionId ? 2 : expected[row.externalSessionId],
+        })),
+      })
+    })
+  })
+
   describe('rows joined before the limit existed', () => {
     const PAGES: Array<[string, Date]> = [
       ['https://avala.studio/muy-antigua', at(-200)],

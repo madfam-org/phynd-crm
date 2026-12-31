@@ -3,13 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mockGetBrowserSession = vi.fn()
 const mockUpsert = vi.fn()
 const mockAttach = vi.fn()
-const mockInsertValues = vi.fn()
+const mockRecordPageViews = vi.fn()
 const mockQueueAdd = vi.fn()
 
 vi.mock('@/lib/federation/clients', () => ({ getCacheManager: () => ({}) }))
 vi.mock('@phynd/config/connections', () => ({ resolveRedisUrl: () => 'redis://localhost:6379' }))
-vi.mock('@phynd/db', () => ({ getDb: () => ({ insert: () => ({ values: mockInsertValues }) }) }))
-vi.mock('@phynd/db/schema', () => ({ visitorPageViews: {} }))
+vi.mock('@phynd/db', () => ({ getDb: () => ({}) }))
 vi.mock('@phynd/logging', () => ({
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }))
@@ -18,6 +17,7 @@ vi.mock('@phynd/services', () => ({
   VisitorTrackingService: vi.fn().mockImplementation(() => ({
     getBrowserSession: mockGetBrowserSession,
     upsertFromWebhook: mockUpsert,
+    recordPageViews: mockRecordPageViews,
     attachVisits: mockAttach,
   })),
 }))
@@ -43,8 +43,8 @@ describe('handleJanuaTelemetryEvent', () => {
     )
     expect(mockGetBrowserSession).toHaveBeenCalledWith('browser-1', 'tezca')
     expect(mockUpsert).not.toHaveBeenCalled()
-    expect(mockInsertValues).toHaveBeenCalledWith([
-      expect.objectContaining({ sessionId: 'browser-row', url: 'https://a.test/' }),
+    expect(mockRecordPageViews).toHaveBeenCalledWith('browser-row', [
+      expect.objectContaining({ url: 'https://a.test/' }),
     ])
   })
 
@@ -55,10 +55,10 @@ describe('handleJanuaTelemetryEvent', () => {
       'visitor.page_viewed',
       'madfam',
     )
-    expect(mockUpsert.mock.calls[0]?.[0]).toMatchObject({ pageViewCount: 1, product: undefined })
+    expect(mockUpsert.mock.calls[0]?.[0]).toMatchObject({ product: undefined })
     expect(mockUpsert.mock.calls[0]?.[0]).not.toHaveProperty('contactId')
-    expect(mockInsertValues).toHaveBeenCalledWith([
-      expect.objectContaining({ sessionId: 'new-browser-row' }),
+    expect(mockRecordPageViews).toHaveBeenCalledWith('new-browser-row', [
+      expect.objectContaining({ url: 'https://a.test/' }),
     ])
   })
 

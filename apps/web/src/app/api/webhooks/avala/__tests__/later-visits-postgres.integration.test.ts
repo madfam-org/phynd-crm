@@ -550,13 +550,11 @@ describe.skipIf(!ENABLED)('visits after a form or sign-in, refusal and terms, on
           startedAt: at(-1),
         })
         .returning()
-      await db
-        .insert(visitorPageViews)
-        .values({
-          sessionId: older?.id ?? '',
-          url: 'https://avala.studio/antigua',
-          viewedAt: at(-1),
-        })
+      await db.insert(visitorPageViews).values({
+        sessionId: older?.id ?? '',
+        url: 'https://avala.studio/antigua',
+        viewedAt: at(-1),
+      })
       await visit('/sin-nombre', at(1))
       await send('visitor.measurement_refused', at(2), { sessionId: BROWSER })
       expect(await joinedPages(ANA)).toEqual(['/antigua'])

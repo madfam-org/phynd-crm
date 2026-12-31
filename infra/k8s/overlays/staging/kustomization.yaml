@@ -15,7 +15,7 @@ resources:
 - base/pdb.yaml
 
 images:
-- digest: sha256:a8457c8c607be85715284e508739e2dc98544a9ba14ee631e27f986b12159322
+- digest: sha256:17b08cf2c383c9774a6be40e814ceab54ac4fba52ca566e9e24036bd0cc9bc7b
   name: ghcr.io/madfam-org/phynd-crm/web
   newName: ghcr.io/madfam-org/phynd-crm/web
 - digest: sha256:ceb2ce5512baa465d9ffee0bfd22cb24340701779389fb8a074c25a380c5953c

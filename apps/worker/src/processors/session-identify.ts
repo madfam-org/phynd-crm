@@ -10,6 +10,7 @@ const logger = createLogger('worker:session-identify')
 interface SessionIdentifyData {
   tenantId?: string
   externalSessionId: string
+  product?: string
   contactId: string
   fingerprint?: string
   ipCity?: string
@@ -23,10 +24,9 @@ interface SessionIdentifyData {
   utmCampaign?: string
   utmTerm?: string
   utmContent?: string
-  pageViewCount?: number
   duration?: number
-  startedAt: string
-  endedAt?: string
+  /** Absent on jobs queued before the 90-day limit: the job's own time is used. */
+  identifiedAt?: string
 }
 
 export async function processSessionIdentify(job: Job<SessionIdentifyData>): Promise<void> {
@@ -54,10 +54,14 @@ export async function processSessionIdentify(job: Job<SessionIdentifyData>): Pro
 
   const service = new VisitorTrackingService(ctx)
 
-  await service.upsertFromWebhook({
+  // The same reference the receiver used, so the visits are joined once.
+  await service.attachVisits({
     externalSessionId: data.externalSessionId,
-    fingerprint: data.fingerprint ?? 'unknown',
+    product: data.product,
     contactId: data.contactId,
+    convertedAt: new Date(data.identifiedAt ?? job.timestamp),
+    reference: `identify:${data.externalSessionId}:${data.contactId}`,
+    fingerprint: data.fingerprint ?? 'unknown',
     ipCity: data.ipCity,
     ipCountry: data.ipCountry,
     deviceType: data.deviceType,
@@ -69,8 +73,7 @@ export async function processSessionIdentify(job: Job<SessionIdentifyData>): Pro
     utmCampaign: data.utmCampaign,
     utmTerm: data.utmTerm,
     utmContent: data.utmContent,
-    startedAt: new Date(data.startedAt),
-    endedAt: data.endedAt ? new Date(data.endedAt) : undefined,
+    duration: data.duration,
   })
 
   logger.info(

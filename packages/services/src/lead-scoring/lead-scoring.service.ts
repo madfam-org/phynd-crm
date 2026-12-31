@@ -6,7 +6,7 @@ import {
   visitorSessions,
 } from '@phynd/db/schema'
 import type { PaginatedResult, PaginationInput, ScoringCondition } from '@phynd/types/crm'
-import { and, eq, gt, sql } from 'drizzle-orm'
+import { and, eq, gt, isNotNull, sql } from 'drizzle-orm'
 import type { ServiceContext } from '../context'
 
 export class LeadScoringService {
@@ -90,9 +90,18 @@ export class LeadScoringService {
     return this.upsertScore(leadId, scores)
   }
 
+  /**
+   * The visits a rule may read: those a form joined under the limit of
+   * `VisitorTrackingService.attachVisits`. Rows joined before that limit existed
+   * have no `attached_at` and can hold visits of any date, so none is read.
+   */
   private async fetchVisitorData(contactId: string | null) {
     const empty = { sessionCount: 0, totalPageViews: 0, pageUrls: [] as string[] }
     if (!contactId) return empty
+    const joinedUnderLimit = and(
+      eq(visitorSessions.contactId, contactId),
+      isNotNull(visitorSessions.attachedAt),
+    )
 
     const sessions = await this.ctx.db
       .select({
@@ -100,7 +109,7 @@ export class LeadScoringService {
         pageViews: sql<number>`coalesce(sum(${visitorSessions.pageViewCount}), 0)::int`,
       })
       .from(visitorSessions)
-      .where(eq(visitorSessions.contactId, contactId))
+      .where(joinedUnderLimit)
 
     const sessionCount = sessions[0]?.count ?? 0
     const totalPageViews = sessions[0]?.pageViews ?? 0
@@ -108,7 +117,7 @@ export class LeadScoringService {
     const sessionIds = await this.ctx.db
       .select({ id: visitorSessions.id })
       .from(visitorSessions)
-      .where(eq(visitorSessions.contactId, contactId))
+      .where(joinedUnderLimit)
 
     if (sessionIds.length === 0) return { sessionCount, totalPageViews, pageUrls: [] as string[] }
 

@@ -78,6 +78,16 @@ jobs:
         env:
           PHYND_AVALA_CONSENT_IT_DATABASE_URL: postgresql://phynd:phynd@localhost:5432/phynd_crm
           PHYND_AVALA_CONSENT_IT_REQUIRED: "true"
+      - name: Avala visit limit integration test (Postgres)
+        # A form joins to the person the visits of the 90 days before it, on
+        # Avala, and none made after it. Also runs the owner's count query on
+        # synthetic rows. The test creates and migrates its own database
+        # (phynd_crm_visit_limit_it) with scripts/db-migrate.mjs.
+        # REQUIRED makes it fail, not skip, if the URL is missing.
+        run: pnpm --filter @phynd/web exec vitest run src/app/api/webhooks/avala/__tests__/visit-limit-postgres.integration.test.ts
+        env:
+          PHYND_VISIT_LIMIT_IT_DATABASE_URL: postgresql://phynd:phynd@localhost:5432/phynd_crm
+          PHYND_VISIT_LIMIT_IT_REQUIRED: "true"
       - run: pnpm --filter @phynd/web exec playwright install --with-deps chromium
       - run: pnpm --filter @phynd/web test:e2e
         env:

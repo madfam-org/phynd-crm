@@ -1,11 +1,10 @@
 import { getCacheManager } from '@/lib/federation/clients'
 import { resolveRedisUrl } from '@phynd/config/connections'
 import { getDb } from '@phynd/db'
-import { visitorPageViews, visitorSessions } from '@phynd/db/schema'
+import { visitorPageViews } from '@phynd/db/schema'
 import { createLogger } from '@phynd/logging'
 import { VisitorTrackingService, createServiceContext } from '@phynd/services'
 import { Queue } from 'bullmq'
-import { eq } from 'drizzle-orm'
 
 const logger = createLogger('web:janua-telemetry-handler')
 
@@ -35,40 +34,26 @@ async function handleVisitorPageViewed(payload: Record<string, unknown>, tenantI
   const db = getDb(tenantId)
   const service = createVisitorService(db, tenantId)
 
+  const visit = {
+    externalSessionId,
+    product: readProduct(payload),
+    fingerprint: (payload.fingerprint as string | undefined) ?? 'unknown',
+    startedAt: new Date((payload.startedAt as string | undefined) ?? Date.now()),
+  }
+
   if (!pageViews?.length) {
-    await service.upsertFromWebhook({
-      externalSessionId,
-      fingerprint: (payload.fingerprint as string | undefined) ?? 'unknown',
-      startedAt: new Date((payload.startedAt as string | undefined) ?? Date.now()),
-    })
+    await service.upsertFromWebhook(visit)
     return
   }
 
-  let session = await db
-    .select({ id: visitorSessions.id })
-    .from(visitorSessions)
-    .where(eq(visitorSessions.externalSessionId, externalSessionId))
-    .limit(1)
-
-  if (!session[0]) {
-    await service.upsertFromWebhook({
-      externalSessionId,
-      fingerprint: (payload.fingerprint as string | undefined) ?? 'unknown',
-      pageViewCount: pageViews.length,
-      startedAt: new Date((payload.startedAt as string | undefined) ?? Date.now()),
-    })
-    session = await db
-      .select({ id: visitorSessions.id })
-      .from(visitorSessions)
-      .where(eq(visitorSessions.externalSessionId, externalSessionId))
-      .limit(1)
-  }
-
-  const sessionRow = session[0]
-  if (!sessionRow) return
+  // Always the browser's own row, never one already joined to a person.
+  const session =
+    (await service.getBrowserSession(externalSessionId, visit.product)) ??
+    (await service.upsertFromWebhook({ ...visit, pageViewCount: pageViews.length }))
+  if (!session) return
 
   const values = pageViews.map((pv) => ({
-    sessionId: sessionRow.id,
+    sessionId: session.id,
     url: pv.url,
     title: pv.title,
     duration: pv.duration,
@@ -91,11 +76,17 @@ async function handleVisitorIdentified(payload: Record<string, unknown>, tenantI
   const db = getDb(tenantId)
   const service = createVisitorService(db, tenantId)
 
-  await service.upsertFromWebhook({
+  const product = readProduct(payload)
+  const identifiedAt = new Date()
+
+  // Once per browser and person: a later sign-in joins nothing more.
+  await service.attachVisits({
     externalSessionId,
-    fingerprint: (payload.fingerprint as string | undefined) ?? 'unknown',
+    product,
     contactId,
-    identified: true,
+    convertedAt: identifiedAt,
+    reference: `identify:${externalSessionId}:${contactId}`,
+    fingerprint: (payload.fingerprint as string | undefined) ?? 'unknown',
     ipCity: payload.ipCity as string | undefined,
     ipCountry: payload.ipCountry as string | undefined,
     deviceType: payload.deviceType as string | undefined,
@@ -107,19 +98,23 @@ async function handleVisitorIdentified(payload: Record<string, unknown>, tenantI
     utmCampaign: payload.utmCampaign as string | undefined,
     utmTerm: payload.utmTerm as string | undefined,
     utmContent: payload.utmContent as string | undefined,
-    pageViewCount: payload.pageViewCount as number | undefined,
     duration: payload.duration as number | undefined,
-    startedAt: new Date((payload.startedAt as string | undefined) ?? Date.now()),
-    endedAt: payload.endedAt ? new Date(payload.endedAt as string) : undefined,
   })
 
   await enqueueSessionIdentify({
     tenantId,
     externalSessionId,
+    product,
     contactId,
     fingerprint: payload.fingerprint as string | undefined,
-    startedAt: (payload.startedAt as string | undefined) ?? new Date().toISOString(),
+    identifiedAt: identifiedAt.toISOString(),
   })
+}
+
+/** The product a visit was on, when the sender says it. */
+function readProduct(payload: Record<string, unknown>): string | undefined {
+  const product = typeof payload.product === 'string' ? payload.product.trim().toLowerCase() : ''
+  return product !== '' && product.length <= 50 ? product : undefined
 }
 
 function createVisitorService(db: ReturnType<typeof getDb>, tenantId: string) {
@@ -137,9 +132,10 @@ function createVisitorService(db: ReturnType<typeof getDb>, tenantId: string) {
 async function enqueueSessionIdentify(data: {
   tenantId: string
   externalSessionId: string
+  product?: string
   contactId: string
   fingerprint?: string
-  startedAt: string
+  identifiedAt: string
 }) {
   try {
     const redisUrl = resolveRedisUrl()
@@ -155,9 +151,10 @@ async function enqueueSessionIdentify(data: {
       {
         tenantId: data.tenantId,
         externalSessionId: data.externalSessionId,
+        product: data.product,
         contactId: data.contactId,
         fingerprint: data.fingerprint,
-        startedAt: data.startedAt,
+        identifiedAt: data.identifiedAt,
       },
       { jobId: `identify:${data.tenantId}:${data.externalSessionId}:${data.contactId}` },
     )

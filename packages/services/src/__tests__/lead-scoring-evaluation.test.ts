@@ -10,6 +10,7 @@ vi.mock('drizzle-orm', () => ({
   and: vi.fn((...args: unknown[]) => ({ _tag: 'and', args })),
   eq: vi.fn((col: unknown, val: unknown) => ({ _tag: 'eq', col, val })),
   gt: vi.fn((col: unknown, val: unknown) => ({ _tag: 'gt', col, val })),
+  isNotNull: vi.fn((col: unknown) => ({ _tag: 'isNotNull', col })),
   sql: Object.assign(
     vi.fn((strings: TemplateStringsArray, ...values: unknown[]) => ({
       _tag: 'sql',
@@ -41,6 +42,7 @@ vi.mock('@phynd/db/schema', () => ({
     url: 'visitorPageViews.url',
   },
   visitorSessions: {
+    attachedAt: 'visitorSessions.attachedAt',
     contactId: 'visitorSessions.contactId',
     id: 'visitorSessions.id',
     pageViewCount: 'visitorSessions.pageViewCount',
@@ -220,6 +222,25 @@ describe('LeadScoringService — Evaluation', () => {
 
       expect(result).not.toBeNull()
       expect(result?.totalScore).toBe(5)
+    })
+
+    it('reads only visits joined under the limit (attached_at set)', async () => {
+      const rule = makeScoringRule({
+        condition: { field: 'page_url', operator: 'contains', value: '/pricing' },
+        id: 'rule-page',
+        points: 10,
+      })
+      await scoreWithRule(rule, {}, { count: 1, pageViews: 1 }, ['https://example.com/pricing'])
+      const joinedUnderLimit = {
+        _tag: 'and',
+        args: [
+          { _tag: 'eq', col: 'visitorSessions.contactId', val: 'contact-001' },
+          { _tag: 'isNotNull', col: 'visitorSessions.attachedAt' },
+        ],
+      }
+      // The count of sessions and the pages they hold.
+      expect(mockDb._qb.where).toHaveBeenNthCalledWith(3, joinedUnderLimit)
+      expect(mockDb._qb.where).toHaveBeenNthCalledWith(4, joinedUnderLimit)
     })
 
     it('matches 3d_asset_views counting forj:// URLs', async () => {

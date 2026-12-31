@@ -300,5 +300,8 @@ export {
   crmUserResolver,
   requireCrmUserId,
 } from './identity'
-export { VisitorTrackingService } from './visitor-tracking/visitor-tracking.service'
+export {
+  VISIT_JOIN_DAYS,
+  VisitorTrackingService,
+} from './visitor-tracking/visitor-tracking.service'
 export { EmailService, resolveSenderIdentity } from './email/email.service'

@@ -37,6 +37,9 @@ import { NextResponse } from 'next/server'
 
 const logger = createLogger('web:webhook:avala')
 
+/** The product whose visits this receiver stores and joins. */
+const AVALA_PRODUCT = 'avala'
+
 type AvalaWebhookEnvelope = {
   schema_version?: string
   event_id?: string
@@ -226,7 +229,7 @@ async function processAvalaEvent(event: AvalaWebhookEnvelope): Promise<void> {
 /**
  * A lead from an Avala form: contact, the person's yes to news by email when
  * they gave one, lead (with owner and attribution), the prospect's message and
- * context as a note on the lead, the visitor session and conversion, a
+ * context as a note on the lead, the earlier visits and the conversion, a
  * first-contact task and one notification email. The note, task and email are
  * written after the lead; the email is best effort.
  */
@@ -276,15 +279,17 @@ async function handleLeadCaptured(
     avalaLeadAttribution(context),
     ownerId,
   )
-  const visitorSession = await upsertVisitorSession(ctx, {
+  // Only the 90 days before this form, on Avala: the browser's id on the form is
+  // used to find those visits and is not kept beside the person.
+  const visits = await attachLeadVisits(ctx, {
     externalSessionId: readString(attribution.sessionId),
     contactId: contact.id,
-    identified: true,
+    eventId: event.event_id ?? '',
     referrer: readString(attribution.sourcePage),
     utmSource: readString(attribution.utmSource),
     utmMedium: readString(attribution.utmMedium),
     utmCampaign: readString(attribution.utmCampaign),
-    startedAt: readDate(event.occurred_at),
+    convertedAt: readDate(event.occurred_at),
   })
 
   const conversionMetadata = {
@@ -302,7 +307,7 @@ async function handleLeadCaptured(
     await conversionsService.recordConversion({
       type: 'visitor_to_lead',
       contactId: contact.id,
-      visitorSessionId: visitorSession?.id,
+      visitorSessionId: visits?.id,
       metadata: conversionMetadata,
     })
     return
@@ -312,7 +317,7 @@ async function handleLeadCaptured(
     .update(conversions)
     .set({
       contactId: contact.id,
-      visitorSessionId: visitorSession?.id,
+      visitorSessionId: visits?.id,
       metadata: conversionMetadata,
     })
     .where(and(eq(conversions.type, 'visitor_to_lead'), eq(conversions.leadId, crmLead.id)))
@@ -617,33 +622,45 @@ async function createDefaultLead(
   })
 }
 
+/** Stores a visit's browser row. It never names a person: see `attachLeadVisits`. */
 async function upsertVisitorSession(
   ctx: PhyndServiceContext,
-  data: {
-    externalSessionId?: string
-    contactId?: string
-    identified?: boolean
-    referrer?: string
-    utmSource?: string
-    utmMedium?: string
-    utmCampaign?: string
-    startedAt: Date
-  },
+  data: { externalSessionId?: string; referrer?: string; startedAt: Date },
 ) {
   const externalSessionId = data.externalSessionId
   if (!externalSessionId) return null
 
-  const service = new VisitorTrackingService(ctx)
-  return service.upsertFromWebhook({
+  return new VisitorTrackingService(ctx).upsertFromWebhook({
     externalSessionId,
-    contactId: data.contactId,
-    identified: data.identified,
+    product: AVALA_PRODUCT,
     referrer: data.referrer,
-    utmSource: data.utmSource,
-    utmMedium: data.utmMedium,
-    utmCampaign: data.utmCampaign,
     startedAt: data.startedAt,
     pageViewCount: 1,
+  })
+}
+
+/** Joins the earlier visits a form carries the id of; without an id there are none. */
+async function attachLeadVisits(
+  ctx: PhyndServiceContext,
+  data: {
+    externalSessionId?: string
+    contactId: string
+    eventId: string
+    referrer?: string
+    utmSource?: string
+    utmMedium?: string
+    utmCampaign?: string
+    convertedAt: Date
+  },
+) {
+  const { externalSessionId, eventId, ...rest } = data
+  if (!externalSessionId) return null
+
+  return new VisitorTrackingService(ctx).attachVisits({
+    ...rest,
+    externalSessionId,
+    product: AVALA_PRODUCT,
+    reference: eventId,
   })
 }
 

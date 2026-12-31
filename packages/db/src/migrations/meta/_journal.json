@@ -183,6 +183,13 @@
       "when": 1798659032295,
       "tag": "0025_consent_product_scope",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798680433633,
+      "tag": "0026_visits_joined_under_limit",
+      "breakpoints": true
     }
   ]
 }

@@ -407,9 +407,11 @@ export async function seedProjectClient(db: Db, ids: SeedIds) {
     .values([
       {
         externalSessionId: 'sess-demo-001',
+        product: 'yantra4d',
         fingerprint: 'fp-demo-desktop',
         contactId,
         identified: true,
+        attachedAt: daysAgo(20),
         deviceType: 'desktop',
         browser: 'Chrome',
         os: 'macOS',
@@ -421,9 +423,11 @@ export async function seedProjectClient(db: Db, ids: SeedIds) {
       },
       {
         externalSessionId: 'sess-demo-002',
+        product: 'yantra4d',
         fingerprint: 'fp-demo-mobile',
         contactId,
         identified: true,
+        attachedAt: daysAgo(8),
         deviceType: 'mobile',
         browser: 'Safari',
         os: 'iOS',

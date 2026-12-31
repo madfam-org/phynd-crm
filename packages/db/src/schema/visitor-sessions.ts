@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 import {
   boolean,
   index,
@@ -12,14 +13,30 @@ import {
 import { contacts } from './contacts'
 import { createId } from './utils'
 
+/** Product of a visit whose sender did not say which product it was on. */
+export const UNKNOWN_VISIT_PRODUCT = 'unknown'
+
+/**
+ * Two kinds of row, never mixed:
+ * - a browser on one product (`contact_id` null): every visit is stored here,
+ *   under the random id the product gave that browser, and carries no name;
+ * - the visits joined to a person by one form (`attached_at` set): only those
+ *   of the days before it, on the product it belongs to. Later visits go on
+ *   landing on the browser's row. See `VisitorTrackingService.attachVisits`.
+ *
+ * A row with a contact and no `attached_at` was joined before that limit
+ * existed: it can hold visits of any date. Nothing adds to it any more.
+ */
 export const visitorSessions = pgTable(
   'visitor_sessions',
   {
     id: text('id').primaryKey().$defaultFn(createId),
     externalSessionId: varchar('external_session_id', { length: 255 }).notNull(),
+    product: varchar('product', { length: 50 }).notNull().default(UNKNOWN_VISIT_PRODUCT),
     fingerprint: varchar('fingerprint', { length: 255 }),
     contactId: text('contact_id').references(() => contacts.id),
     identified: boolean('identified').notNull().default(false),
+    attachedAt: timestamp('attached_at', { withTimezone: true }),
     ipCity: varchar('ip_city', { length: 100 }),
     ipCountry: varchar('ip_country', { length: 100 }),
     deviceType: varchar('device_type', { length: 50 }),
@@ -44,6 +61,11 @@ export const visitorSessions = pgTable(
   },
   (table) => [
     index('visitor_sessions_contact_id_idx').on(table.contactId),
-    uniqueIndex('visitor_sessions_external_id_uniq').on(table.externalSessionId),
+    uniqueIndex('visitor_sessions_browser_uniq')
+      .on(table.product, table.externalSessionId)
+      .where(sql`contact_id IS NULL`),
+    uniqueIndex('visitor_sessions_attached_uniq')
+      .on(table.externalSessionId)
+      .where(sql`attached_at IS NOT NULL`),
   ],
 )

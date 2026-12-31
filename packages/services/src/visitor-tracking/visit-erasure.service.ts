@@ -29,17 +29,29 @@ export class VisitErasureService {
   /**
    * Deletes every visit joined to a person, whenever it was joined, and what the
    * stored copies of events say of the browsers they used. The copies of their
-   * forms lose the browser's id, so nothing can be joined again. Their forms,
-   * leads and everything else stay. Repeating it finds nothing more.
+   * forms lose the browser's id, so nothing can be joined again. It covers every
+   * contact with their email. Their forms, leads and everything else stay.
+   * Repeating it finds nothing more.
    */
   async refuseForContact(contactId: string) {
     return this.ctx.db.transaction(async (tx) => {
       const [person] = await tx
+        .select({ email: contacts.email })
+        .from(contacts)
+        .where(eq(contacts.id, contactId))
+        .limit(1)
+      if (!person) throw new NotFoundError('Contact', contactId)
+      const theirs = await tx
         .update(contacts)
         .set({ visitJoinRefusedAt: sql`coalesce(${contacts.visitJoinRefusedAt}, now())` })
-        .where(eq(contacts.id, contactId))
-        .returning({ email: contacts.email })
-      if (!person) throw new NotFoundError('Contact', contactId)
+        .where(
+          or(
+            eq(contacts.id, contactId),
+            person.email ? sql`lower(${contacts.email}) = lower(${person.email})` : undefined,
+          ),
+        )
+        .returning({ id: contacts.id })
+      const contactIds = theirs.map((contact) => contact.id)
 
       const joined = await tx
         .select({
@@ -48,12 +60,12 @@ export class VisitErasureService {
           attachedAt: visitorSessions.attachedAt,
         })
         .from(visitorSessions)
-        .where(eq(visitorSessions.contactId, contactId))
+        .where(inArray(visitorSessions.contactId, contactIds))
         .for('update')
       const service = new VisitErasureService(withTransaction(this.ctx, tx))
       const visitsDeleted = await service.deleteRows(joined.map((row) => row.id))
 
-      const browsers = new Set(await service.takeBrowsersFromForms(contactId, person.email))
+      const browsers = new Set(await service.takeBrowsersFromForms(contactIds, person.email))
       // A row joined before the limit existed carries the browser's id itself.
       for (const row of joined) if (!row.attachedAt) browsers.add(row.browser)
       return { visitsDeleted, copiesEmptied: await service.emptyCopies([...browsers]) }
@@ -99,11 +111,14 @@ export class VisitErasureService {
   }
 
   /** Removes the browser's id from the stored copies of a person's forms and sign-ins. */
-  private async takeBrowsersFromForms(contactId: string, email: string | null): Promise<string[]> {
+  private async takeBrowsersFromForms(
+    contactIds: string[],
+    email: string | null,
+  ): Promise<string[]> {
     const theirs = or(
       sql`${webhookEvents.payload} ->> 'event_id' in (
         select ${conversions.metadata} ->> 'event_id' from ${conversions}
-        where ${conversions.contactId} = ${contactId}
+        where ${inArray(conversions.contactId, contactIds)}
       )`,
       email
         ? sql`lower(coalesce(

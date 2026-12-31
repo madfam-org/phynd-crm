@@ -55,7 +55,8 @@ turned on. A product goes on the list only once its privacy notice says so.
 - **A person** asks not to have visits joined: `visitorTracking.refuseForContact`
   (role `admin`). It deletes every visit joined to them, whenever it was joined,
   empties the stored copies of what those browsers did, removes the browser's id
-  from the copies of their forms, and marks the contact so none is joined again.
+  from the copies of their forms, and marks every contact with their email so none
+  is joined again.
   It cannot be undone. Forms, leads and the rest stay.
 - **A browser** turns measurement off: `avala.visitor.measurement_refused`.
 

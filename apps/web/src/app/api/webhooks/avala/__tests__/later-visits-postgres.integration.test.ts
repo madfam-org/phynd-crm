@@ -366,6 +366,28 @@ describe.skipIf(!ENABLED)('visits after a form or sign-in, refusal and terms, on
       expect(await refuse(ANA)).toMatchObject({ visitsDeleted: 0 })
     })
 
+    it('of a person covers every contact with their email', async () => {
+      await visit('/antes', at(-1))
+      await form('lead-1', ANA)
+      const first = (await contactOf(ANA)).id
+      // Avala matches the email as it is written: other capitals make a second contact.
+      const [other] = await db
+        .insert(contacts)
+        .values({ name: 'Persona Sintética', email: ANA.toUpperCase() })
+        .returning()
+      expect(
+        await new VisitErasureService(serviceContext()).refuseForContact(other?.id ?? ''),
+      ).toMatchObject({ visitsDeleted: 1 })
+      await visit('/despues', at(1))
+      expect(await rowsOf(ANA)).toEqual([])
+      expect(await namelessPages()).toEqual(['/despues'])
+      const refused = await db
+        .select({ id: contacts.id })
+        .from(contacts)
+        .where(isNotNull(contacts.visitJoinRefusedAt))
+      expect(refused.map((row) => row.id).sort()).toEqual([first, other?.id ?? ''].sort())
+    })
+
     it('of a person who is not there is an error', async () => {
       await expect(
         new VisitErasureService(serviceContext()).refuseForContact('nadie'),

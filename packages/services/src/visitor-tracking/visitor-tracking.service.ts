@@ -8,8 +8,8 @@ import { LeadScoringService } from '../lead-scoring/lead-scoring.service'
 
 /**
  * A form may join to the person who sent it their visits of this many days
- * before it, on the product it belongs to, and none made after it (rulings
- * CRP-12, CRP-13 and PTH-1).
+ * before it, on the product it belongs to, and none made after it. The owner
+ * set this limit: changing it is the owner's decision.
  */
 export const VISIT_JOIN_DAYS = 90
 const DAY_MS = 24 * 60 * 60 * 1000

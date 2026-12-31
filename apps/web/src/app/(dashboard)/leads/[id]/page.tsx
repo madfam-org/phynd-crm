@@ -4,7 +4,9 @@ import { NotesPanel } from '@/components/notes/notes-panel'
 import { TagsPanel } from '@/components/tags/tags-panel'
 import { EntityTimeline } from '@/components/timeline/entity-timeline'
 import { Badge } from '@/components/ui/badge'
+import { PersonVisitsCard } from '@/components/visitors/person-visits'
 import { getServerCaller } from '@/lib/trpc/server'
+import { isFeatureEnabled } from '@phynd/config/features'
 import { notFound } from 'next/navigation'
 
 interface LeadDetailPageProps {
@@ -27,6 +29,11 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
   if (!lead) notFound()
 
   const contact = lead.contactId ? await caller.contacts.getById({ id: lead.contactId }) : null
+
+  const visits =
+    contact && isFeatureEnabled('visitorTracking')
+      ? await caller.visitorTracking.ofPerson({ contactId: contact.id })
+      : null
 
   // Empty while the tier rules are off.
   const [tier] = await caller.leadScoring.tiers({ leadIds: [lead.id] })
@@ -92,6 +99,8 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
       </div>
 
       <LeadAttributionCard attribution={lead.attribution} />
+
+      {visits && <PersonVisitsCard data={visits} />}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-6">

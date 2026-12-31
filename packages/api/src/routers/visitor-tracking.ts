@@ -1,5 +1,5 @@
 import { isFeatureEnabled } from '@phynd/config/features'
-import { VisitErasureService, VisitorTrackingService } from '@phynd/services'
+import { PersonVisitsService, VisitErasureService, VisitorTrackingService } from '@phynd/services'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { protectedProcedure, requireRole, router } from '../trpc'
@@ -37,6 +37,14 @@ export const visitorTrackingRouter = router({
       assertVisitorTracking()
       const service = new VisitorTrackingService(ctx)
       return service.getByContactId(input.contactId)
+    }),
+
+  /** What one person opened and for how long: the card on their page and on their lead's. */
+  ofPerson: protectedProcedure
+    .input(z.object({ contactId: z.string().uuid() }))
+    .query(({ ctx, input }) => {
+      assertVisitorTracking()
+      return new PersonVisitsService(ctx).of(input.contactId)
     }),
 
   getAnonymous: protectedProcedure

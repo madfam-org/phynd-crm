@@ -316,6 +316,11 @@ export {
   VISIT_JOIN_DAYS,
   VisitorTrackingService,
 } from './visitor-tracking/visitor-tracking.service'
+export {
+  type PersonVisit,
+  type PersonVisits,
+  PersonVisitsService,
+} from './visitor-tracking/person-visits.service'
 export { VisitErasureService } from './visitor-tracking/visit-erasure.service'
 export {
   VISIT_TERMS,

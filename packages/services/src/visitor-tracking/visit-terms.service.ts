@@ -67,7 +67,7 @@ export class VisitTermsService {
       namelessVisits: await this.inBatches(() => this.deleteVisits(past.namelessVisits)),
       joinedVisits: await this.inBatches(() => this.deleteVisits(past.joinedVisits)),
       searchedWords: await this.inBatches(() => this.emptyWords(past.searchedWords)),
-      endedFollows: await this.endFollows(past.endedFollows),
+      endedFollows: await this.forgetBrowsers(now),
       emptyRows: await this.inBatches(() => this.deleteEmptyRows(past.emptyRows)),
     }
   }
@@ -108,7 +108,9 @@ export class VisitTermsService {
     return rows.length
   }
 
-  private async endFollows(past: ReturnType<typeof sql>): Promise<number> {
+  /** Forgets which browser a row followed, a day after its last visit could be made. */
+  async forgetBrowsers(now = new Date()): Promise<number> {
+    const { endedFollows: past } = pastTerm(now)
     const rows = await this.ctx.db.execute(sql`
       update visitor_sessions s set follows_browser = null, follow_from = null, follow_until = null
       where ${past} returning s.id`)

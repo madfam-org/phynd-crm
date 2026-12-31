@@ -128,13 +128,10 @@ async function main() {
   await queues.demoCleanup.add('cleanup-expired-demos', {}, { repeat: { pattern: '0 * * * *' } })
   await queues.productionDispatch.add('scan', {}, { repeat: { pattern: '* * * * *' } })
 
-  // Visits past their term, once a day at 09:30 UTC. Off unless PHYND_CRM_VISIT_TERMS says.
-  if (visitTermsMode() === 'off') {
-    logger.info('Visit terms disabled — PHYND_CRM_VISIT_TERMS not set')
-  } else {
-    await queues.visitTerms.add('apply', {}, { repeat: { pattern: '30 9 * * *' } })
-    logger.info({ mode: visitTermsMode() }, 'Visit terms scheduled (daily)')
-  }
+  // Once a day at 09:30 UTC: forgets the browsers people used. It counts or deletes
+  // the visits past their term only if PHYND_CRM_VISIT_TERMS says so.
+  await queues.visitTerms.add('apply', {}, { repeat: { pattern: '30 9 * * *' } })
+  logger.info({ mode: visitTermsMode() }, 'Visit terms scheduled (daily)')
 
   // Reddit bot: poll every 15 minutes
   const redditSubreddits = (

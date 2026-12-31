@@ -317,6 +317,34 @@ describe.skipIf(!ENABLED)('visits after a form or sign-in, refusal and terms, on
     await visit('/despues', at(1))
     expect(await rowsOf(LUIS)).toEqual([])
     expect(await joinedPages(ANA)).toEqual(['/antes'])
+    expect((await rowsOf(ANA))[0]).toMatchObject({ followUntil: FORM_AT })
+  })
+
+  it('off, a page opened before the form joins even if it arrives after it', async () => {
+    // The only page of the visit: the form is the first thing the CRM hears of the browser.
+    await form('lead-1', ANA)
+    await visit('/formulario', at(0, -120))
+    await visit('/gracias', at(0, 1))
+    await visit('/hace-91-dias', at(-91))
+    expect(await joinedPages(ANA)).toEqual(['/formulario'])
+    expect(await namelessPages()).toEqual(['/hace-91-dias', '/gracias'])
+
+    // The next person takes what came after her form, never a late page of before it.
+    await form('lead-2', LUIS, at(2))
+    await visit('/tarde-de-ana', at(0, -60))
+    await visit('/formulario-de-luis', at(2, -60))
+    await form('lead-3', LUIS, at(3))
+    expect(await joinedPages(LUIS)).toEqual(['/gracias', '/formulario-de-luis'])
+    expect(await namelessPages()).toEqual(['/hace-91-dias', '/tarde-de-ana'])
+  })
+
+  it('off, a day later the browser is forgotten and no late page joins', async () => {
+    await form('lead-1', ANA)
+    const terms = new VisitTermsService(serviceContext())
+    expect(await terms.forgetBrowsers(at(0, 86_000))).toBe(0)
+    expect(await terms.forgetBrowsers(at(1, 60))).toBe(1)
+    await visit('/formulario', at(0, -120))
+    expect(await joinedPages(ANA)).toEqual([])
     expect((await rowsOf(ANA))[0]).toMatchObject({ followsBrowser: null, followUntil: null })
   })
 

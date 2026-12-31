@@ -99,6 +99,14 @@ export function createQueues(connection: ConnectionOptions) {
     },
   })
 
+  const visitTerms = new Queue('visit-terms', {
+    connection,
+    defaultJobOptions: {
+      attempts: 1,
+      ...LOW_THROUGHPUT_RETENTION,
+    },
+  })
+
   const grantComplianceCheck = new Queue('grant-compliance-check', {
     connection,
     defaultJobOptions: {
@@ -157,6 +165,7 @@ export function createQueues(connection: ConnectionOptions) {
     buyerSignalPush,
     cacheWarmup,
     demoCleanup,
+    visitTerms,
     emailDrip,
     federationSync,
     grantComplianceCheck,

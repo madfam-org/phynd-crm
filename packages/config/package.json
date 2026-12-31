@@ -9,6 +9,7 @@
     "./federation": "./src/federation.ts",
     "./constants": "./src/constants.ts",
     "./features": "./src/features.ts",
+    "./visits": "./src/visits.ts",
     "./outbound-guard": "./src/outbound-guard.ts",
     "./service-auth": "./src/service-auth.ts",
     "./connections": "./src/connections.ts"

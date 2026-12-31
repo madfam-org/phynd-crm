@@ -45,14 +45,8 @@ async function handleVisitorPageViewed(payload: Record<string, unknown>, tenantI
     return
   }
 
-  // Always the browser's own row, never one already joined to a person.
-  const session =
-    (await service.getBrowserSession(externalSessionId, visit.product)) ??
-    (await service.upsertFromWebhook(visit))
-  if (!session) return
-
-  await service.recordPageViews(
-    session.id,
+  await service.recordVisit(
+    visit,
     pageViews.map((pv) => ({
       url: pv.url,
       title: pv.title,
@@ -78,13 +72,15 @@ async function handleVisitorIdentified(payload: Record<string, unknown>, tenantI
   const product = readProduct(payload)
   const identifiedAt = new Date()
 
-  // Once per browser and person: a later sign-in joins nothing more.
+  // Once per browser and person. A later sign-in joins nothing more, unless this
+  // product's later visits join: then it starts the days again.
   await service.attachVisits({
     externalSessionId,
     product,
     contactId,
     convertedAt: identifiedAt,
     reference: `identify:${externalSessionId}:${contactId}`,
+    joinLater: true,
     fingerprint: (payload.fingerprint as string | undefined) ?? 'unknown',
     ipCity: payload.ipCity as string | undefined,
     ipCountry: payload.ipCountry as string | undefined,

@@ -84,7 +84,7 @@ jobs:
         # synthetic rows. The test creates and migrates its own database
         # (phynd_crm_visit_limit_it) with scripts/db-migrate.mjs.
         # REQUIRED makes it fail, not skip, if the URL is missing.
-        run: pnpm --filter @phynd/web exec vitest run src/app/api/webhooks/avala/__tests__/visit-limit-postgres.integration.test.ts
+        run: pnpm --filter @phynd/web exec vitest run src/app/api/webhooks/avala/__tests__/visit-limit-postgres.integration.test.ts src/app/api/webhooks/avala/__tests__/later-visits-postgres.integration.test.ts
         env:
           PHYND_VISIT_LIMIT_IT_DATABASE_URL: postgresql://phynd:phynd@localhost:5432/phynd_crm
           PHYND_VISIT_LIMIT_IT_REQUIRED: "true"

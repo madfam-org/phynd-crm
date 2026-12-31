@@ -10,28 +10,20 @@
  * user may create databases): the E2E workflow sets it. It drops and re-creates
  * the database `phynd_crm_visit_limit_it`.
  */
-import { execFileSync, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-import { type Database, getDb } from '@phynd/db'
+import type { Database } from '@phynd/db'
 import {
   contacts,
   conversions,
   leadScoringRules,
   leads,
-  pipelineStages,
-  pipelines,
   visitorPageViews,
   visitorSessions,
   webhookEvents,
 } from '@phynd/db/schema'
-import {
-  ConversionsService,
-  LeadScoringService,
-  VisitorTrackingService,
-  createServiceContext,
-} from '@phynd/services'
+import { ConversionsService, LeadScoringService, VisitorTrackingService } from '@phynd/services'
 import { eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -50,117 +42,28 @@ vi.mock('@phynd/logging', () => ({
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }))
 
-import { POST } from '../route'
-
-const IT_DATABASE_URL = process.env.PHYND_VISIT_LIMIT_IT_DATABASE_URL?.trim() ?? ''
-const ENABLED = IT_DATABASE_URL !== ''
-// The CI step sets this, so it can never pass by skipping.
-if (process.env.PHYND_VISIT_LIMIT_IT_REQUIRED === 'true' && !ENABLED) {
-  throw new Error('PHYND_VISIT_LIMIT_IT_REQUIRED is set but the database URL is missing')
-}
+import {
+  ANA,
+  BROWSER,
+  ENABLED,
+  FORM_AT,
+  LUIS,
+  REPO_ROOT,
+  at,
+  contactOf,
+  dropDatabase,
+  form,
+  joinedPages,
+  namelessPages,
+  search,
+  serviceContext,
+  startDatabase,
+  startEmpty,
+  visit,
+} from './visits-postgres-harness'
 
 const DB_NAME = 'phynd_crm_visit_limit_it'
-const REPO_ROOT = fileURLToPath(new URL('../../../../../../../../', import.meta.url))
-const SECRET = 'DUMMY_WEBHOOK_SECRET_DO_NOT_USE'
-const ANA = 'persona-01@synthetic.internal'
-const LUIS = 'persona-02@synthetic.internal'
-const BROWSER = 'browser-one'
-const FORM_AT = new Date('2026-12-30T18:00:00.000Z')
-
 let db: Database
-let events = 0
-
-/** `FORM_AT` moved by whole days and seconds. */
-function at(days: number, seconds = 0): Date {
-  return new Date(FORM_AT.getTime() + (days * 86_400 + seconds) * 1000)
-}
-
-/** Posts one signed Avala event to the receiver. */
-async function send(
-  type: string,
-  occurredAt: Date,
-  payload: Record<string, unknown>,
-  eventId = `avala:${type}:${++events}:v1`,
-): Promise<string> {
-  const body = JSON.stringify({
-    schema_version: '1',
-    event_id: eventId,
-    event_type: `avala.${type}`,
-    source: 'avala',
-    occurred_at: occurredAt.toISOString(),
-    payload,
-  })
-  const ts = Math.floor(Date.now() / 1000)
-  const hmac = crypto.createHmac('sha256', SECRET).update(`${ts}.${body}`).digest('hex')
-  const res = await POST(
-    new Request('http://localhost/api/webhooks/avala', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-madfam-signature': `t=${ts},v1=${hmac}` },
-      body,
-    }),
-  )
-  expect(res.status).toBe(200)
-  return ((await res.json()) as { status: string }).status
-}
-
-const visit = (url: string, when: Date, sessionId = BROWSER) =>
-  send('visitor.page_viewed', when, { sessionId, url, title: 'page_view' })
-
-const search = (query: string, when: Date) =>
-  send('search.performed', when, { sessionId: BROWSER, query, searchType: 'EC_STANDARDS' })
-
-/** Avala's interest form, as `createLead` sends it, with the browser's identifier. */
-const form = (id: string, email: string, when = FORM_AT, sessionId: string | null = BROWSER) =>
-  send(
-    'lead.captured',
-    when,
-    {
-      lead: { id, email, name: 'Persona Sintética', source: 'ec_waitlist', ecCode: 'EC0000' },
-      attribution: { sourcePage: '/ec/EC0000', intent: 'waitlist', sessionId },
-    },
-    `avala:lead.captured:lead:${id}:v1`,
-  )
-
-function serviceContext() {
-  return createServiceContext(db, noCache, {
-    userId: 'service:it',
-    tenantId: 'madfam',
-    roles: ['service'],
-    scopes: [],
-    accessToken: '',
-  })
-}
-
-/** The pages joined to a person, oldest first. */
-async function joinedPages(email: string): Promise<string[]> {
-  const rows = await db
-    .select({ url: visitorPageViews.url })
-    .from(visitorPageViews)
-    .innerJoin(visitorSessions, eq(visitorSessions.id, visitorPageViews.sessionId))
-    .innerJoin(contacts, eq(contacts.id, visitorSessions.contactId))
-    .where(eq(contacts.email, email))
-    .orderBy(visitorPageViews.viewedAt)
-  return rows.map((row) => path(row.url))
-}
-
-/** The pages that carry no name, oldest first. */
-async function namelessPages(): Promise<string[]> {
-  const rows = await db
-    .select({ url: visitorPageViews.url })
-    .from(visitorPageViews)
-    .innerJoin(visitorSessions, eq(visitorSessions.id, visitorPageViews.sessionId))
-    .where(isNull(visitorSessions.contactId))
-    .orderBy(visitorPageViews.viewedAt)
-  return rows.map((row) => path(row.url))
-}
-
-const path = (url: string) => url.replace('https://avala.studio', '')
-
-async function contactOf(email: string) {
-  const [contact] = await db.select().from(contacts).where(eq(contacts.email, email))
-  if (!contact) throw new Error(`no contact ${email}`)
-  return contact
-}
 
 /** Total score of the person's lead with one rule: a visited page contains `value`. */
 async function scoreFor(email: string, value: string): Promise<number | undefined> {
@@ -214,45 +117,10 @@ async function rowJoinedBeforeTheLimit(pages: Array<[string, Date]>, formAt: Dat
 
 describe.skipIf(!ENABLED)('the visits an Avala form joins to a person, on Postgres', () => {
   beforeAll(async () => {
-    const url = new URL(IT_DATABASE_URL)
-    url.pathname = `/${DB_NAME}`
-    process.env.DATABASE_URL = url.toString()
-    process.env.DATABASE_URL_VISIT_LIMIT_ADMIN = IT_DATABASE_URL
-    const admin = getDb('visit_limit_admin')
-    await admin.execute(sql.raw(`drop database if exists ${DB_NAME} with (force)`))
-    await admin.execute(sql.raw(`create database ${DB_NAME}`))
-    execFileSync('node', ['scripts/db-migrate.mjs', '--apply'], {
-      cwd: REPO_ROOT,
-      env: process.env,
-      stdio: 'pipe',
-    })
-    db = getDb()
-    const [pipeline] = await db
-      .insert(pipelines)
-      .values({ name: 'Ventas', isDefault: true })
-      .returning()
-    await db
-      .insert(pipelineStages)
-      .values({ pipelineId: pipeline?.id ?? '', name: 'Nuevo', position: 0 })
+    db = await startDatabase(DB_NAME)
   }, 120_000)
-
-  afterAll(async () => {
-    await getDb('visit_limit_admin').execute(
-      sql.raw(`drop database if exists ${DB_NAME} with (force)`),
-    )
-  })
-
-  beforeEach(async () => {
-    vi.stubGlobal('fetch', async () => {
-      throw new Error('outbound request refused in tests')
-    })
-    vi.stubEnv('PHYND_CRM_EVENTS_SECRET', SECRET)
-    vi.stubEnv('LEADS_NOTIFY_EMAIL', '')
-    vi.stubEnv('PHYND_CRM_LEAD_ACK_ENABLED', '')
-    await db.execute(
-      sql`truncate contacts, leads, conversions, visitor_sessions, visitor_page_views, lead_scoring_rules, webhook_events cascade`,
-    )
-  })
+  afterAll(() => dropDatabase(DB_NAME))
+  beforeEach(startEmpty)
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
@@ -282,7 +150,7 @@ describe.skipIf(!ENABLED)('the visits an Avala form joins to a person, on Postgr
       pageViewCount: 3,
       startedAt: at(-90),
       endedAt: FORM_AT,
-      referrer: '/ec/EC0000',
+      referrer: null,
     })
     expect(joined?.attachedAt).toBeInstanceOf(Date)
   })

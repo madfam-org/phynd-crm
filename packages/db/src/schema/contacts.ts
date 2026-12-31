@@ -54,6 +54,8 @@ export const contacts = pgTable(
     ownerId: text('owner_id').references(() => users.id),
     marketingConsent: boolean('marketing_consent').notNull().default(false),
     consentedAt: timestamp('consented_at', { withTimezone: true }),
+    // The person refused to have their visits joined to them: none is, from then on.
+    visitJoinRefusedAt: timestamp('visit_join_refused_at', { withTimezone: true }),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true })

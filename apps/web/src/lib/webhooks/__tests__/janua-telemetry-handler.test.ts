@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mockGetBrowserSession = vi.fn()
 const mockUpsert = vi.fn()
 const mockAttach = vi.fn()
-const mockRecordPageViews = vi.fn()
+const mockRecordVisit = vi.fn()
 const mockQueueAdd = vi.fn()
 
 vi.mock('@/lib/federation/clients', () => ({ getCacheManager: () => ({}) }))
@@ -15,9 +14,8 @@ vi.mock('@phynd/logging', () => ({
 vi.mock('@phynd/services', () => ({
   createServiceContext: () => ({}),
   VisitorTrackingService: vi.fn().mockImplementation(() => ({
-    getBrowserSession: mockGetBrowserSession,
     upsertFromWebhook: mockUpsert,
-    recordPageViews: mockRecordPageViews,
+    recordVisit: mockRecordVisit,
     attachVisits: mockAttach,
   })),
 }))
@@ -29,37 +27,26 @@ import { handleJanuaTelemetryEvent } from '../janua-telemetry-handler'
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mockGetBrowserSession.mockResolvedValue({ id: 'browser-row' })
   mockUpsert.mockResolvedValue({ id: 'new-browser-row' })
   mockAttach.mockResolvedValue({ id: 'attached-row' })
 })
 
 describe('handleJanuaTelemetryEvent', () => {
-  it("puts later page views on the browser's own row of that product", async () => {
-    await handleJanuaTelemetryEvent(
-      { externalSessionId: 'browser-1', product: 'Tezca', pageViews: [{ url: 'https://a.test/' }] },
-      'visitor.page_viewed',
-      'madfam',
-    )
-    expect(mockGetBrowserSession).toHaveBeenCalledWith('browser-1', 'tezca')
-    expect(mockUpsert).not.toHaveBeenCalled()
-    expect(mockRecordPageViews).toHaveBeenCalledWith('browser-row', [
-      expect.objectContaining({ url: 'https://a.test/' }),
-    ])
-  })
-
-  it('opens a nameless row for a browser seen for the first time', async () => {
-    mockGetBrowserSession.mockResolvedValue(null)
-    await handleJanuaTelemetryEvent(
-      { externalSessionId: 'browser-1', pageViews: [{ url: 'https://a.test/' }] },
-      'visitor.page_viewed',
-      'madfam',
-    )
-    expect(mockUpsert.mock.calls[0]?.[0]).toMatchObject({ product: undefined })
-    expect(mockUpsert.mock.calls[0]?.[0]).not.toHaveProperty('contactId')
-    expect(mockRecordPageViews).toHaveBeenCalledWith('new-browser-row', [
-      expect.objectContaining({ url: 'https://a.test/' }),
-    ])
+  it('stores page views under the product the sender says, with no name', async () => {
+    const pageViews = [{ url: 'https://a.test/' }]
+    for (const product of ['Tezca', undefined]) {
+      await handleJanuaTelemetryEvent(
+        { externalSessionId: 'browser-1', product, pageViews },
+        'visitor.page_viewed',
+        'madfam',
+      )
+    }
+    expect(mockRecordVisit.mock.calls.map(([visit]) => visit.product)).toEqual(['tezca', undefined])
+    for (const [visit, pages] of mockRecordVisit.mock.calls) {
+      expect(visit).toMatchObject({ externalSessionId: 'browser-1' })
+      expect(visit).not.toHaveProperty('contactId')
+      expect(pages).toEqual([expect.objectContaining({ url: 'https://a.test/' })])
+    }
   })
 
   it('joins visits only through the limit, and hands the worker the same moment', async () => {

@@ -22,6 +22,11 @@ vi.mock('drizzle-orm', () => ({
 
 vi.mock('@phynd/db/schema', () => ({
   UNKNOWN_VISIT_PRODUCT: 'unknown',
+  contacts: {
+    email: 'contacts.email',
+    id: 'contacts.id',
+    visitJoinRefusedAt: 'contacts.visitJoinRefusedAt',
+  },
   leads: {
     contactId: 'leads.contactId',
     id: 'leads.id',
@@ -37,6 +42,8 @@ vi.mock('@phynd/db/schema', () => ({
     duration: 'visitorSessions.duration',
     endedAt: 'visitorSessions.endedAt',
     externalSessionId: 'visitorSessions.externalSessionId',
+    followsBrowser: 'visitorSessions.followsBrowser',
+    followFrom: 'visitorSessions.followFrom',
     id: 'visitorSessions.id',
     identified: 'visitorSessions.identified',
     pageViewCount: 'visitorSessions.pageViewCount',
@@ -174,14 +181,17 @@ describe('VisitorTrackingService', () => {
       reference: 'lead-1',
     }
 
+    // The contact is read first: whether the person refused.
+    const willing = [{ email: null, refusedAt: null }]
+
     it('moves the visits of the 90 days before the form to a row of their own', async () => {
-      const first = new Date('2026-11-01T10:00:00.000Z')
       const attached = makeVisitorSession({ id: 'attached-1' })
       answerInOrder(
+        willing,
         [], // not joined yet
-        [attached], // the person's row
         [makeVisitorSession({ id: 'browser-row' })],
-        [{ viewedAt: FORM_AT }, { viewedAt: first }], // the visits moved
+        [attached], // the person's row
+        [{ id: 'view-1' }, { id: 'view-2' }], // the visits moved
         [],
         [{ ...attached, pageViewCount: 2 }],
       )
@@ -190,7 +200,7 @@ describe('VisitorTrackingService', () => {
 
       expect(result).toMatchObject({ id: 'attached-1', pageViewCount: 2 })
       expect(VISIT_JOIN_DAYS).toBe(90)
-      expect(mockDb._qb.where).toHaveBeenNthCalledWith(3, {
+      expect(mockDb._qb.where).toHaveBeenCalledWith({
         _tag: 'and',
         args: [
           { _tag: 'eq', col: 'visitorPageViews.sessionId', val: 'browser-row' },
@@ -203,12 +213,11 @@ describe('VisitorTrackingService', () => {
         ],
       })
       expect(mockDb._qb.set).toHaveBeenNthCalledWith(1, { sessionId: 'attached-1' })
-      expect(mockDb._qb.set).toHaveBeenNthCalledWith(3, { pageViewCount: 2, startedAt: first })
       expect(mockDb.transaction).toHaveBeenCalledTimes(1)
     })
 
     it("does not write the browser's id beside the person", async () => {
-      answerInOrder([], [makeVisitorSession()], [])
+      answerInOrder(willing, [], [], [makeVisitorSession()])
       await service.attachVisits(form)
       const row = mockDb._qb.values.mock.calls[0]?.[0] as Record<string, unknown>
       expect(row).toMatchObject({ contactId: 'contact-001', identified: true, product: 'avala' })
@@ -218,15 +227,22 @@ describe('VisitorTrackingService', () => {
 
     it('joins nothing more when the same form is repeated', async () => {
       const earlier = makeVisitorSession({ id: 'attached-1' })
-      answerInOrder([earlier])
+      answerInOrder(willing, [earlier])
       expect(await service.attachVisits(form)).toEqual(earlier)
+      expect(mockDb.insert).not.toHaveBeenCalled()
+      expect(mockDb.update).not.toHaveBeenCalled()
+    })
+
+    it('joins nothing for a person who refused', async () => {
+      answerInOrder([{ email: null, refusedAt: FORM_AT }])
+      expect(await service.attachVisits(form)).toBeNull()
       expect(mockDb.insert).not.toHaveBeenCalled()
       expect(mockDb.update).not.toHaveBeenCalled()
     })
 
     it('joins no earlier visit when the product is not known', async () => {
       const attached = makeVisitorSession({ id: 'attached-1' })
-      answerInOrder([], [attached])
+      answerInOrder(willing, [], [attached])
       expect(await service.attachVisits({ ...form, product: undefined })).toEqual(attached)
       expect(mockDb.update).not.toHaveBeenCalled()
     })
@@ -238,7 +254,7 @@ describe('VisitorTrackingService', () => {
   describe('identifySession()', () => {
     it("joins the browser's recent visits to the contact, not the browser", async () => {
       const attached = makeVisitorSession({ contactId: 'contact-001', id: 'attached-1' })
-      answerInOrder([makeVisitorSession({ product: 'avala' })], [], [attached], [])
+      answerInOrder([makeVisitorSession({ product: 'avala' })], [], [], [], [attached])
       expect(await service.identifySession('session-001', 'contact-001')).toEqual(attached)
       expect(mockDb.insert).toHaveBeenCalledTimes(1)
       expect(mockDb.update).not.toHaveBeenCalled()
@@ -286,7 +302,9 @@ describe('VisitorTrackingService', () => {
         { url: 'https://example.com/a', sessionId: 'session-001' },
         { url: 'https://example.com/b', sessionId: 'session-001' },
       ])
-      expect(mockDb._qb.set).toHaveBeenCalledWith({ pageViewCount: { _tag: 'sql' } })
+      expect(mockDb._qb.set).toHaveBeenCalledWith(
+        expect.objectContaining({ pageViewCount: { _tag: 'sql' } }),
+      )
     })
 
     it('refuses to add a visit to a row joined to a contact', async () => {

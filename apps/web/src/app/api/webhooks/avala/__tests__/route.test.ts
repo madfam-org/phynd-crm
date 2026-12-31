@@ -130,10 +130,9 @@ const mockGetDefaultPipeline = vi.fn().mockResolvedValue({ id: 'pipeline-1' })
 const mockGetStages = vi.fn().mockResolvedValue([{ id: 'stage-1' }])
 const mockCreateLead = vi.fn().mockResolvedValue(mockLead)
 const mockRecordConversion = vi.fn().mockResolvedValue({ id: 'conversion-1' })
-const mockUpsertSession = vi.fn().mockResolvedValue({ id: 'browser-row-1' })
+const mockRecordVisit = vi.fn().mockResolvedValue(undefined)
 const mockAttachVisits = vi.fn().mockResolvedValue(mockVisitorSession)
 const mockCreateNote = vi.fn().mockResolvedValue({ id: 'note-1' })
-const mockRecordPageView = vi.fn().mockResolvedValue({ id: 'page-view-1' })
 
 vi.mock('@phynd/services', () => ({
   createServiceContext: (db: unknown) => ({ db }),
@@ -156,9 +155,8 @@ vi.mock('@phynd/services', () => ({
     recordConversion: mockRecordConversion,
   })),
   VisitorTrackingService: vi.fn().mockImplementation(() => ({
-    upsertFromWebhook: mockUpsertSession,
+    recordVisit: mockRecordVisit,
     attachVisits: mockAttachVisits,
-    recordPageView: mockRecordPageView,
   })),
 }))
 
@@ -227,9 +225,8 @@ beforeEach(() => {
   mockGetStages.mockClear().mockResolvedValue([{ id: 'stage-1' }])
   mockCreateLead.mockClear().mockResolvedValue(mockLead)
   mockRecordConversion.mockClear().mockResolvedValue({ id: 'conversion-1' })
-  mockUpsertSession.mockClear().mockResolvedValue({ id: 'browser-row-1' })
+  mockRecordVisit.mockClear()
   mockAttachVisits.mockClear().mockResolvedValue(mockVisitorSession)
-  mockRecordPageView.mockClear().mockResolvedValue({ id: 'page-view-1' })
   mockCreateNote.mockClear().mockResolvedValue({ id: 'note-1' })
   mockSelectLimit.mockReset().mockResolvedValue([])
   mockDb.transaction.mockClear()
@@ -271,7 +268,7 @@ describe('POST /api/webhooks/avala', () => {
       expect.objectContaining({ contactId: 'contact-1', source: 'marketing_contact' }),
     )
     // Only `attachVisits` joins visits to a person, and it holds the 90-day limit.
-    expect(mockUpsertSession).not.toHaveBeenCalled()
+    expect(mockRecordVisit).not.toHaveBeenCalled()
     expect(mockAttachVisits).toHaveBeenCalledTimes(1)
     expect(mockAttachVisits).toHaveBeenCalledWith({
       externalSessionId: 'avala-session-1',
@@ -279,7 +276,9 @@ describe('POST /api/webhooks/avala', () => {
       contactId: 'contact-1',
       convertedAt: new Date('2026-05-26T12:00:00.000Z'),
       reference: 'avala:lead.captured:lead:lead-1:v1',
-      referrer: '/contacto',
+      joinLater: true,
+      // `/contacto` is the page of the form, not the site the person came from.
+      referrer: undefined,
       utmSource: 'boletin',
       utmMedium: undefined,
       utmCampaign: undefined,
@@ -322,12 +321,12 @@ describe('POST /api/webhooks/avala', () => {
     }
 
     expect(mockAttachVisits).not.toHaveBeenCalled()
-    expect(mockUpsertSession).toHaveBeenCalledTimes(2)
-    for (const [row] of mockUpsertSession.mock.calls) {
-      expect(row).toMatchObject({ externalSessionId: 'avala-session-1', product: 'avala' })
-      expect(row).not.toHaveProperty('contactId')
+    expect(mockRecordVisit).toHaveBeenCalledTimes(2)
+    for (const [visit, pages] of mockRecordVisit.mock.calls) {
+      expect(visit).toMatchObject({ externalSessionId: 'avala-session-1', product: 'avala' })
+      expect(visit).not.toHaveProperty('contactId')
+      expect(pages).toHaveLength(1)
     }
-    expect(mockRecordPageView).toHaveBeenCalledTimes(2)
   })
 
   it('joins no visit when the form carries no identifier (the person asked not to be measured)', async () => {

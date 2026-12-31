@@ -1,6 +1,7 @@
 import http from 'node:http'
 import { resolveRedisUrl } from '@phynd/config/connections'
 import { isFeatureEnabled } from '@phynd/config/features'
+import { visitTermsMode } from '@phynd/config/visits'
 import { createLogger } from '@phynd/logging'
 import { isBuyerSignalPushConfigured } from '@phynd/services'
 import { Worker } from 'bullmq'
@@ -19,6 +20,7 @@ import { processRedditBot } from './processors/reddit-bot'
 import { processReferralRewardDispatch } from './processors/referral-reward-dispatch'
 import { processSessionIdentify } from './processors/session-identify'
 import { processTaskReminders } from './processors/task-reminders'
+import { processVisitTerms } from './processors/visit-terms'
 import { createQueues, createRedisConnection } from './queues'
 
 const logger = createLogger('worker:main')
@@ -114,11 +116,25 @@ async function main() {
     maxStalledCount: 2,
   })
 
+  const visitTermsWorker = new Worker('visit-terms', processVisitTerms, {
+    connection,
+    concurrency: 1,
+    maxStalledCount: 2,
+  })
+
   // Schedule repeatable jobs
   const queues = createQueues(connection)
   await queues.taskReminders.add('check-due-tasks', {}, { repeat: { pattern: '0 */4 * * *' } })
   await queues.demoCleanup.add('cleanup-expired-demos', {}, { repeat: { pattern: '0 * * * *' } })
   await queues.productionDispatch.add('scan', {}, { repeat: { pattern: '* * * * *' } })
+
+  // Visits past their term, once a day at 09:30 UTC. Off unless PHYND_CRM_VISIT_TERMS says.
+  if (visitTermsMode() === 'off') {
+    logger.info('Visit terms disabled — PHYND_CRM_VISIT_TERMS not set')
+  } else {
+    await queues.visitTerms.add('apply', {}, { repeat: { pattern: '30 9 * * *' } })
+    logger.info({ mode: visitTermsMode() }, 'Visit terms scheduled (daily)')
+  }
 
   // Reddit bot: poll every 15 minutes
   const redditSubreddits = (
@@ -171,6 +187,7 @@ async function main() {
     { name: 'referral-reward-dispatch', worker: referralRewardDispatchWorker },
     { name: 'session-identify', worker: sessionIdentifyWorker },
     { name: 'task-reminders', worker: taskRemindersWorker },
+    { name: 'visit-terms', worker: visitTermsWorker },
   ]
 
   for (const { name, worker } of workers) {
@@ -218,6 +235,7 @@ async function main() {
         { concurrency: 2, name: 'referral-reward-dispatch' },
         { concurrency: 3, name: 'session-identify' },
         { concurrency: 1, name: 'task-reminders' },
+        { concurrency: 1, name: 'visit-terms' },
       ],
     },
     'Workers started',
@@ -241,6 +259,7 @@ async function main() {
       referralRewardDispatchWorker.close(),
       sessionIdentifyWorker.close(),
       taskRemindersWorker.close(),
+      visitTermsWorker.close(),
       queues.buyerSignalPush.close(),
       queues.demoCleanup.close(),
       queues.emailDrip.close(),
@@ -248,6 +267,7 @@ async function main() {
       queues.productionDispatch.close(),
       queues.redditBot.close(),
       queues.taskReminders.close(),
+      queues.visitTerms.close(),
     ])
     process.exit(0)
   }

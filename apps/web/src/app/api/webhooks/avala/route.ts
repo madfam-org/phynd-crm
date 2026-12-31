@@ -11,6 +11,15 @@ import {
   propagateAvalaLeadDeletion,
 } from '@/lib/webhooks/avala-lead-deletion'
 import { recordAvalaNewsConsent } from '@/lib/webhooks/avala-news-consent'
+import { readObject, readString } from '@/lib/webhooks/avala-payload'
+import {
+  endAvalaSignIn,
+  forgetAvalaBrowser,
+  joinAvalaFormVisits,
+  joinAvalaSignInVisits,
+  recordAvalaPage,
+  recordAvalaSearch,
+} from '@/lib/webhooks/avala-visits'
 import { openFirstContactTask, resolveIntakeLeadOwner } from '@/lib/webhooks/first-contact'
 import { acknowledgeLead, avalaLeadAskedForContact } from '@/lib/webhooks/lead-acknowledgement'
 import { notifyNewLead } from '@/lib/webhooks/lead-intake'
@@ -26,7 +35,6 @@ import {
   LeadsService,
   NotesService,
   PipelinesService,
-  VisitorTrackingService,
   createServiceContext,
   withTransaction,
 } from '@phynd/services'
@@ -36,9 +44,6 @@ import { and, eq, sql } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 
 const logger = createLogger('web:webhook:avala')
-
-/** The product whose visits this receiver stores and joins. */
-const AVALA_PRODUCT = 'avala'
 
 type AvalaWebhookEnvelope = {
   schema_version?: string
@@ -199,10 +204,16 @@ async function processAvalaEvent(event: AvalaWebhookEnvelope): Promise<void> {
       await handleLeadDeleted(event, payload)
       return
     case 'avala.visitor.page_viewed':
-      await handleVisitorPageViewed(ctx, event, payload)
+      await recordAvalaPage(ctx, event, payload)
       return
     case 'avala.search.performed':
-      await handleSearchPerformed(ctx, event, payload)
+      await recordAvalaSearch(ctx, event, payload)
+      return
+    case 'avala.visitor.measurement_refused':
+      await forgetAvalaBrowser(ctx, payload)
+      return
+    case 'avala.user.logout':
+      await endAvalaSignIn(ctx, event, payload)
       return
     case 'avala.conversion.tracked':
       await handleConversionTracked(ctx, event, payload)
@@ -279,18 +290,7 @@ async function handleLeadCaptured(
     avalaLeadAttribution(context),
     ownerId,
   )
-  // Only the 90 days before this form, on Avala: the browser's id on the form is
-  // used to find those visits and is not kept beside the person.
-  const visits = await attachLeadVisits(ctx, {
-    externalSessionId: readString(attribution.sessionId),
-    contactId: contact.id,
-    eventId: event.event_id ?? '',
-    referrer: readString(attribution.sourcePage),
-    utmSource: readString(attribution.utmSource),
-    utmMedium: readString(attribution.utmMedium),
-    utmCampaign: readString(attribution.utmCampaign),
-    convertedAt: readDate(event.occurred_at),
-  })
+  const visits = await joinAvalaFormVisits(ctx, event, attribution, contact.id)
 
   const conversionMetadata = {
     source: 'avala',
@@ -412,51 +412,6 @@ async function wasDeletedInAvala(avalaLeadId: string): Promise<boolean> {
   return prior.length > 0
 }
 
-async function handleVisitorPageViewed(
-  ctx: PhyndServiceContext,
-  event: AvalaWebhookEnvelope,
-  payload: Record<string, unknown>,
-): Promise<void> {
-  const session = await upsertVisitorSession(ctx, {
-    externalSessionId: readString(payload.sessionId),
-    referrer: readString(payload.referrer),
-    startedAt: readDate(event.occurred_at),
-  })
-
-  if (!session) return
-
-  const service = new VisitorTrackingService(ctx)
-  await service.recordPageView({
-    sessionId: session.id,
-    url: normalizeUrl(readString(payload.url)),
-    title: readString(payload.title) ?? event.event_type,
-    viewedAt: readDate(event.occurred_at),
-  })
-}
-
-async function handleSearchPerformed(
-  ctx: PhyndServiceContext,
-  event: AvalaWebhookEnvelope,
-  payload: Record<string, unknown>,
-): Promise<void> {
-  const session = await upsertVisitorSession(ctx, {
-    externalSessionId: readString(payload.sessionId),
-    startedAt: readDate(event.occurred_at),
-  })
-
-  if (!session) return
-
-  const service = new VisitorTrackingService(ctx)
-  const query = readString(payload.query) ?? ''
-  const searchType = readString(payload.searchType) ?? 'GENERAL'
-  await service.recordPageView({
-    sessionId: session.id,
-    url: `https://avala.studio/explorar?searchType=${encodeURIComponent(searchType)}&q=${encodeURIComponent(query)}`,
-    title: `Avala search: ${searchType}`,
-    viewedAt: readDate(event.occurred_at),
-  })
-}
-
 async function handleConversionTracked(
   ctx: PhyndServiceContext,
   event: AvalaWebhookEnvelope,
@@ -486,12 +441,13 @@ async function handleUserLifecycle(
   const email = readString(user.email)
   if (!email) return
 
-  await ensureContact(ctx, {
+  const contact = await ensureContact(ctx, {
     email,
     name:
       [readString(user.firstName), readString(user.lastName)].filter(Boolean).join(' ') || email,
     externalJanuaId: readString(user.januaSubjectId),
   })
+  await joinAvalaSignInVisits(ctx, event, payload, contact.id)
 
   const conversionsService = new ConversionsService(ctx)
   await conversionsService.recordConversion({
@@ -620,70 +576,6 @@ async function createDefaultLead(
     stageId: firstStage.id,
     ...(ownerId ? { ownerId } : {}),
   })
-}
-
-/** Stores a visit's browser row. It never names a person: see `attachLeadVisits`. */
-async function upsertVisitorSession(
-  ctx: PhyndServiceContext,
-  data: { externalSessionId?: string; referrer?: string; startedAt: Date },
-) {
-  const externalSessionId = data.externalSessionId
-  if (!externalSessionId) return null
-
-  return new VisitorTrackingService(ctx).upsertFromWebhook({
-    externalSessionId,
-    product: AVALA_PRODUCT,
-    referrer: data.referrer,
-    startedAt: data.startedAt,
-  })
-}
-
-/** Joins the earlier visits a form carries the id of; without an id there are none. */
-async function attachLeadVisits(
-  ctx: PhyndServiceContext,
-  data: {
-    externalSessionId?: string
-    contactId: string
-    eventId: string
-    referrer?: string
-    utmSource?: string
-    utmMedium?: string
-    utmCampaign?: string
-    convertedAt: Date
-  },
-) {
-  const { externalSessionId, eventId, ...rest } = data
-  if (!externalSessionId) return null
-
-  return new VisitorTrackingService(ctx).attachVisits({
-    ...rest,
-    externalSessionId,
-    product: AVALA_PRODUCT,
-    reference: eventId,
-  })
-}
-
-function readObject(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {}
-}
-
-function readString(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
-
-function readDate(value: unknown): Date {
-  const raw = readString(value)
-  const date = raw ? new Date(raw) : new Date()
-  return Number.isNaN(date.getTime()) ? new Date() : date
-}
-
-function normalizeUrl(value: string | undefined): string {
-  if (!value) return 'https://avala.studio/'
-  if (value.startsWith('http://') || value.startsWith('https://')) return value
-  if (value.startsWith('/')) return `https://avala.studio${value}`
-  return `https://avala.studio/${value}`
 }
 
 function valueFromPaymentPayload(payload: Record<string, unknown>): string | undefined {

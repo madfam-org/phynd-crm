@@ -9,6 +9,7 @@ import { NotesPanel } from '@/components/notes/notes-panel'
 import { OrganizationLink } from '@/components/organizations/organization-link'
 import { TagsPanel } from '@/components/tags/tags-panel'
 import { Badge } from '@/components/ui/badge'
+import { PersonVisitsCard } from '@/components/visitors/person-visits'
 import { getServerCaller } from '@/lib/trpc/server'
 import { isFeatureEnabled } from '@phynd/config/features'
 import type { FederationProviderName } from '@phynd/types/crm'
@@ -157,6 +158,10 @@ export default async function ClientProfilePage({ params }: ClientProfilePagePro
   }
   // Stage and payment health: from the CRM's own records, not the federation.
   const standing = profile?.contact ? await caller.contacts.getById({ id }).catch(() => null) : null
+  const visits =
+    profile?.contact && isFeatureEnabled('visitorTracking')
+      ? await caller.visitorTracking.ofPerson({ contactId: id })
+      : null
 
   const contact = profile?.contact
   const panels = buildFederationPanels(profile)
@@ -209,6 +214,8 @@ export default async function ClientProfilePage({ params }: ClientProfilePagePro
         <h3 className="mb-4 text-lg font-semibold">Engagements</h3>
         <ContactEngagementsPanel contactId={id} />
       </div>
+
+      {visits && <PersonVisitsCard data={visits} />}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-6">

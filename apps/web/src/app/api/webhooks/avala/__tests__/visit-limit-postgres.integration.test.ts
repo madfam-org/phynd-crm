@@ -2,15 +2,15 @@
  * What an Avala form may join to the person who sent it, on a real Postgres:
  * the visits of the 90 days before it, on Avala, and none made after it.
  *
- * Real: the Avala receiver, the services, the lead score, SQL, migrations and
- * the owner's count query. Replaced: the rate limiter and the cache (Redis). No
+ * Real: the Avala receiver, the services, the lead score, SQL, migrations, the
+ * owner's count query and scripts/untie-visits-over-limit.mjs. Replaced: the rate limiter and the cache (Redis). No
  * email leaves: `fetch` refuses. All data is synthetic.
  *
  * Runs only when PHYND_VISIT_LIMIT_IT_DATABASE_URL is set (a Postgres URL whose
  * user may create databases): the E2E workflow sets it. It drops and re-creates
  * the database `phynd_crm_visit_limit_it`.
  */
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -499,6 +499,184 @@ describe.skipIf(!ENABLED)('the visits an Avala form joins to a person, on Postgr
       }>
       return Object.fromEntries(rows.map((row) => [row.line, Number(row.how_many)]))
     }
+
+    describe('scripts/untie-visits-over-limit.mjs', () => {
+      const AVALA_PAGES = PAGES.filter(([url]) => url.startsWith('https://avala.studio/'))
+
+      function untie(...args: string[]) {
+        const run = spawnSync('node', ['scripts/untie-visits-over-limit.mjs', '--json', ...args], {
+          cwd: REPO_ROOT,
+          env: process.env,
+          encoding: 'utf8',
+        })
+        return {
+          status: run.status,
+          error: run.stderr,
+          report: run.stdout ? (JSON.parse(run.stdout) as Record<string, unknown>) : null,
+        }
+      }
+
+      const stored = async () => ({
+        sessions: await db.select().from(visitorSessions).orderBy(visitorSessions.id),
+        pages: await db.select().from(visitorPageViews).orderBy(visitorPageViews.id),
+      })
+
+      it('moves the visits outside the limit to the browser and deletes none', async () => {
+        const { sessionId } = await rowJoinedBeforeTheLimit(AVALA_PAGES, FORM_AT)
+        // The same browser came back after the limit, and somebody else sent a form.
+        await visit('/nueva', at(10))
+        await visit('/de-luis', at(1), 'browser-two')
+        await form('lead-2', LUIS, at(2), 'browser-two')
+        const luisBefore = (await stored()).sessions.filter((row) => row.attachedAt)
+
+        const { status, report } = untie('--apply', '--expect-visits', '2')
+        expect(status).toBe(0)
+        expect(report).toEqual({
+          mode: 'apply',
+          records: 1,
+          visits: 3,
+          visits_to_keep: 1,
+          visits_without_a_form_kept: 0,
+          visits_to_untie: 2,
+          records_that_lose_visits: 1,
+          browser_ids_to_replace: 1,
+          visits_untied: 2,
+          browser_records_created: 0,
+          browser_ids_replaced: 1,
+        })
+
+        expect(await joinedPages(ANA)).toEqual(['/reciente'])
+        expect(await namelessPages()).toEqual(['/muy-antigua', '/posterior', '/nueva'])
+        const { sessions, pages } = await stored()
+        expect(pages).toHaveLength(5)
+        expect(sessions.filter((row) => row.attachedAt)).toEqual(luisBefore)
+        const joined = sessions.find((row) => row.id === sessionId)
+        expect(joined).toMatchObject({
+          pageViewCount: 1,
+          startedAt: at(-3),
+          endedAt: FORM_AT,
+          attachedAt: null,
+        })
+        expect(JSON.stringify(joined)).not.toContain(BROWSER)
+        // Nor a hash that the browser's id alone would give.
+        for (const text of [BROWSER, `avala:${BROWSER}`]) {
+          const hash = crypto.createHash('sha256').update(text).digest('hex')
+          expect(joined?.externalSessionId).not.toContain(hash)
+        }
+        expect(sessions.find((row) => row.externalSessionId === BROWSER)).toMatchObject({
+          contactId: null,
+          identified: false,
+          pageViewCount: 3,
+          startedAt: at(-200),
+        })
+        expect(await count()).toMatchObject({ 1: 1, 3: 0, 6: 1, 7: 1, 8: 0, 9: 0, 12: 1 })
+      })
+
+      it('creates the browser record when there is none, and later forms use it', async () => {
+        await rowJoinedBeforeTheLimit(AVALA_PAGES, FORM_AT)
+        expect(untie('--apply', '--expect-visits', '2').report).toMatchObject({
+          visits_untied: 2,
+          browser_records_created: 1,
+        })
+        expect(await namelessPages()).toEqual(['/muy-antigua', '/posterior'])
+        // The limit goes on applying: a new form joins only its own 90 days.
+        await form('lead-2', LUIS, at(5))
+        expect(await joinedPages(LUIS)).toEqual(['/posterior'])
+        expect(await namelessPages()).toEqual(['/muy-antigua'])
+      })
+
+      it('keeps the visits of the 90 days before any form of the person', async () => {
+        const { contactId, sessionId } = await rowJoinedBeforeTheLimit(
+          [
+            ['https://avala.studio/en-el-limite', at(-90)],
+            ['https://avala.studio/un-segundo-antes', at(-90, -1)],
+            ['https://avala.studio/entre-formularios', at(20)],
+            ['https://avala.studio/segundo-formulario', at(150)],
+          ],
+          FORM_AT,
+        )
+        await db.insert(conversions).values([
+          {
+            type: 'visitor_to_lead',
+            contactId,
+            visitorSessionId: sessionId,
+            convertedAt: at(200),
+          },
+          // Another person's form on the same browser gives Ana no visit.
+          {
+            type: 'visitor_to_lead',
+            contactId: (
+              await db
+                .insert(contacts)
+                .values({ name: 'Otra Persona Sintética', email: LUIS })
+                .returning()
+            )[0]?.id,
+            visitorSessionId: sessionId,
+            convertedAt: at(21),
+          },
+        ])
+
+        expect(untie('--apply', '--expect-visits', '2').status).toBe(0)
+        expect(await joinedPages(ANA)).toEqual(['/en-el-limite', '/segundo-formulario'])
+        expect(await namelessPages()).toEqual(['/un-segundo-antes', '/entre-formularios'])
+        const [joined] = await db
+          .select()
+          .from(visitorSessions)
+          .where(eq(visitorSessions.id, sessionId))
+        expect(joined).toMatchObject({ startedAt: at(-90), endedAt: at(200), pageViewCount: 2 })
+      })
+
+      it('writes nothing by default, nor when the number is not the approved one', async () => {
+        await rowJoinedBeforeTheLimit(AVALA_PAGES, FORM_AT)
+        const before = await stored()
+
+        const dryRun = untie()
+        expect(dryRun.report).toMatchObject({
+          mode: 'dry-run',
+          visits_to_untie: 2,
+          browser_ids_to_replace: 1,
+          visits_untied: 0,
+          browser_ids_replaced: 0,
+        })
+        const refused = untie('--apply', '--expect-visits', '3')
+        expect(refused.status).toBe(3)
+        expect(refused.error).toContain('2 visits to untie, 3 approved; nothing was written')
+        expect(untie('--apply').status).toBe(1)
+        expect(await stored()).toEqual(before)
+      })
+
+      it('a second run finds nothing to do', async () => {
+        await rowJoinedBeforeTheLimit(AVALA_PAGES, FORM_AT)
+        untie('--apply', '--expect-visits', '2')
+        const before = await stored()
+        expect(untie('--apply', '--expect-visits', '0').report).toMatchObject({
+          records: 1,
+          visits_to_untie: 0,
+          browser_ids_to_replace: 0,
+          visits_untied: 0,
+          browser_ids_replaced: 0,
+        })
+        expect(await stored()).toEqual(before)
+      })
+
+      it('without a form there is no date: the visits stay, the browser id does not', async () => {
+        await rowJoinedBeforeTheLimit(AVALA_PAGES, null)
+        const { report, error } = untie('--apply', '--expect-visits', '0')
+        expect(report).toMatchObject({
+          visits_without_a_form_kept: 3,
+          visits_untied: 0,
+          browser_ids_replaced: 1,
+        })
+        expect(await joinedPages(ANA)).toEqual(['/muy-antigua', '/reciente', '/posterior'])
+        const { sessions } = await stored()
+        expect(JSON.stringify(sessions)).not.toContain(BROWSER)
+        // Counts only: nothing that says who, where or which.
+        const output = `${JSON.stringify(report)}${error}`
+        for (const secret of [BROWSER, sessions[0]?.id ?? '', 'avala.studio', ANA]) {
+          expect(output).not.toContain(secret)
+        }
+      })
+    })
 
     it('the migration labels as Avala only the rows whose every page is on Avala', async () => {
       const pages: Record<string, string[]> = {

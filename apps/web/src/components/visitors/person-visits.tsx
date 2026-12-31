@@ -80,7 +80,7 @@ function Visit({ visit }: { visit: PersonVisit }) {
           <Table aria-label={`Pages opened on ${visit.product}`}>
             <TableHeader>
               <TableRow>
-                <TableHead className="min-w-24">When</TableHead>
+                <TableHead className="min-w-28">When</TableHead>
                 <TableHead className="w-full">Page</TableHead>
                 <TableHead>Time</TableHead>
               </TableRow>

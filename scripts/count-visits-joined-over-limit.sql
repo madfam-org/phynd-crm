@@ -2,7 +2,8 @@
 -- how many fall outside it. Read before deciding what to do with those rows.
 --
 -- Reading production needs the owner's word. The visits it reports outside the
--- limit are untied by scripts/untie-visits-over-limit.mjs, also on that word.
+-- limit stay tied (decided 2026-12-31): scripts/untie-visits-over-limit.mjs is
+-- not to be run with `--apply`.
 --
 -- One SELECT. It writes nothing and returns counts only: no name, address,
 -- page or identifier. It gives the same answer before and after migration

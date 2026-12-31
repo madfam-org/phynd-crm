@@ -3,6 +3,9 @@
  * Unties from a person the visits joined before the 90-day limit existed that
  * fall outside it (owner-run).
  *
+ * DECIDED 2026-12-31: those visits stay tied. Do not run this with `--apply`.
+ * It is kept for its report and as the record of what it would have done.
+ *
  * Since migration 0026 a form joins only the visits of the 90 days before it
  * (`VisitorTrackingService.attachVisits`). The records joined earlier
  * (`contact_id` set, `attached_at` null) can also hold older and later visits.

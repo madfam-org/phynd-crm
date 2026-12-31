@@ -405,7 +405,7 @@ Canonical roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md). Full remediation plan:
 - **Quote/order funnel chart**: Recharts BarChart on analytics page showing quote/order status breakdown
 - **Demo mode UX**: DemoBanner (gradient bar with Sign Up/Exit Demo), DEMO badge in sidebar, "Demo Visitor" in header, "Exit Demo" replaces sign-out button
 - **Landing page**: 11 marketing sections: Navbar, Hero (CSS-only DashboardPreview + "Try Live Demo" CTA), PainPoints, Features, EcosystemDiagram, HowItWorks, SocialProof (factual metrics), ComparisonTable, Pricing, CTA ("Try Live Demo"), Footer ("Live Demo" link). The demo CTAs and `/demo` links render only while demo mode is on: `page.tsx` passes `demoEnabled={isDemoEnabled()}` to Navbar, MobileNav, Hero, CTA and Footer
-- **Navigation**: 14 entries (Clients removed — redirects to /contacts; Campaigns with Megaphone icon; Quotes with FileText icon; Orders with Package icon)
+- **Navigation**: 17 entries, listed in `apps/web/src/components/layout/navigation.ts` (Clients removed — redirects to /contacts; Campaigns with Megaphone icon; Quotes with FileText icon; Orders with Package icon)
 - **DB migrations**: Generated via `pnpm db:generate`, stored in `packages/db/src/migrations/`; quotes + orders migration generated (25 tables)
 
 ## Worker Processors

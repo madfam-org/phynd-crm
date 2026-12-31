@@ -88,6 +88,15 @@ jobs:
         env:
           PHYND_VISIT_LIMIT_IT_DATABASE_URL: postgresql://phynd:phynd@localhost:5432/phynd_crm
           PHYND_VISIT_LIMIT_IT_REQUIRED: "true"
+      - name: Follow-up email series integration test (Postgres)
+        # The worker never writes to a person who withdrew, a deleted lead or a
+        # test entry, whatever was queued before. The test creates and migrates
+        # its own database (phynd_crm_email_drip_it) with scripts/db-migrate.mjs.
+        # REQUIRED makes it fail, not skip, if the URL is missing.
+        run: pnpm --filter @phynd/worker exec vitest run src/__tests__/email-drip-postgres.integration.test.ts
+        env:
+          PHYND_EMAIL_DRIP_IT_DATABASE_URL: postgresql://phynd:phynd@localhost:5432/phynd_crm
+          PHYND_EMAIL_DRIP_IT_REQUIRED: "true"
       - run: pnpm --filter @phynd/web exec playwright install --with-deps chromium
       - run: pnpm --filter @phynd/web test:e2e
         env:

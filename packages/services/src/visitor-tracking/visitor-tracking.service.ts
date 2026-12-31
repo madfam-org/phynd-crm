@@ -219,9 +219,10 @@ export class VisitorTrackingService {
    * `VISIT_JOIN_DAYS` days before it. They move to a row of their own, which
    * does not keep the browser's id; the browser's row stays without a name.
    *
-   * With `joinLater`, on a product where `laterVisitsJoin`, that row also takes
-   * the visits of the `VISIT_JOIN_DAYS` days after it (`recordVisit`). The last
-   * person to send a form or sign in on a browser is the one it follows.
+   * With `joinLater`, that row also takes the visits of those days that arrive
+   * after it (`recordVisit`) and, on a product where `laterVisitsJoin`, those of
+   * the `VISIT_JOIN_DAYS` days after it. The last person to send a form or sign
+   * in on a browser is the one it follows.
    *
    * `reference` names the conversion. Repeating it returns the same row and
    * joins nothing more, unless it is a later sign-in, which starts the days
@@ -247,9 +248,10 @@ export class VisitorTrackingService {
       if (await service.refusedToJoin(data.contactId)) return null
 
       const already = await service.getAttached(attachedId)
-      const follows = joinLater === true && laterVisitsJoin(product)
-      if (already && !(follows && isLaterThan(convertedAt, already.endedAt))) return already
+      const again = joinLater === true && laterVisitsJoin(product)
+      if (already && !(again && isLaterThan(convertedAt, already.endedAt))) return already
 
+      const follows = joinLater === true
       const browser = await service.holdBrowserRow(externalSessionId, product, follows, convertedAt)
       const attached =
         already ??
@@ -271,7 +273,7 @@ export class VisitorTrackingService {
     })
   }
 
-  /** Brings a person's row the browser's visits; with a `key`, the later ones too. */
+  /** Brings a person's row the browser's visits; with a `key`, those yet to arrive too. */
   private async gatherVisits(
     attached: SessionRow,
     browserId: string | null,
@@ -346,7 +348,7 @@ export class VisitorTrackingService {
 
   /**
    * The browser's row, held until the transaction ends, so no visit slips in
-   * between. If its later visits will join, it is created when there is none:
+   * between. If visits yet to arrive will join, it is created when there is none:
    * its first visit may be arriving at this moment.
    */
   private async holdBrowserRow(
@@ -407,7 +409,7 @@ export class VisitorTrackingService {
         : earliest(current?.followUntil, convertedAt)
     const span = {
       from: latest(daysFrom(convertedAt, -VISIT_JOIN_DAYS), theirsFrom),
-      until: daysFrom(convertedAt, VISIT_JOIN_DAYS),
+      until: laterVisitsJoin(row.product) ? daysFrom(convertedAt, VISIT_JOIN_DAYS) : convertedAt,
     }
     await this.ctx.db
       .update(visitorSessions)
@@ -438,8 +440,9 @@ export class VisitorTrackingService {
 
   /**
    * Stores one visit a product reports. It lands on the browser's row, which
-   * has no name, unless the browser's later visits join a person and it was
-   * made between `follow_from` and `follow_until`, whenever it arrives.
+   * has no name, unless the browser follows a person and it was made between
+   * `follow_from` and `follow_until`, whenever it arrives. Where later visits
+   * do not join, none made after their form or sign-in does.
    */
   async recordVisit(
     visit: VisitDetails & { externalSessionId: string; product?: string; startedAt: Date },
@@ -451,9 +454,9 @@ export class VisitorTrackingService {
       // Writing the browser's row holds it: a form of that moment waits.
       const browser = await service.upsertFromWebhook(visit)
       const person =
-        laterVisitsJoin(product) && browser.deviceType !== PROGRAM_DEVICE
-          ? await service.followedBy(browserKey(product, visit.externalSessionId))
-          : null
+        browser.deviceType === PROGRAM_DEVICE
+          ? null
+          : await service.followedBy(product, visit.externalSessionId)
       const theirs = pages.filter((page) => person !== null && isWithin(page, person))
       if (person) await service.storePages(person.id, theirs)
       await service.storePages(
@@ -464,15 +467,19 @@ export class VisitorTrackingService {
   }
 
   /** The person's row a browser's visits join now, held until the transaction ends. */
-  private async followedBy(key: string) {
+  private async followedBy(product: string, externalSessionId: string) {
     const [person] = await this.ctx.db
       .select({
         id: visitorSessions.id,
-        followFrom: visitorSessions.followFrom,
-        followUntil: visitorSessions.followUntil,
+        from: visitorSessions.followFrom,
+        until: laterVisitsJoin(product)
+          ? visitorSessions.followUntil
+          : sql<Date>`least(${visitorSessions.followUntil}, ${visitorSessions.endedAt})`.mapWith(
+              visitorSessions.followUntil,
+            ),
       })
       .from(visitorSessions)
-      .where(eq(visitorSessions.followsBrowser, key))
+      .where(eq(visitorSessions.followsBrowser, browserKey(product, externalSessionId)))
       .limit(1)
       .for('update')
     return person ?? null
@@ -599,13 +606,10 @@ const isSite = (referrer: string | null): referrer is string =>
 
 const isLaterThan = (moment: Date, other: Date | null) => other !== null && moment > other
 
-function isWithin(
-  page: VisitedPage,
-  { followFrom, followUntil }: { followFrom: Date | null; followUntil: Date | null },
-): boolean {
+function isWithin(page: VisitedPage, span: { from: Date | null; until: Date | null }): boolean {
   const viewedAt = page.viewedAt ?? new Date()
   return (
-    followFrom !== null && followUntil !== null && viewedAt >= followFrom && viewedAt <= followUntil
+    span.from !== null && span.until !== null && viewedAt >= span.from && viewedAt <= span.until
   )
 }
 

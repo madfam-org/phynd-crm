@@ -30,10 +30,13 @@ organisation's invitation.
 - **`occurred_at` is the moment the page was opened.** It decides whom the visit
   joins, not the moment it arrives: a page opened before a form or a sign-out and
   reported after it still joins that person.
-- **That needs later visits to be on.** While they are off, only the visits that
-  arrive before the form join it. The page that holds the form is left after sending
-  it, so its visit would stay without a name: turn the setting on before pages are
-  sent on leaving, or at the same time.
+- **It does not need later visits to be on.** While they are off, a page opened
+  before the form joins even if it arrives after it, and one opened after the form
+  stays without a name.
+- **A late event has a day.** To place it, the person's row keeps a hash of the
+  browser's id until a day after the last visit that can join. The worker's daily
+  job then erases it, whatever `PHYND_CRM_VISIT_TERMS` says. An event that arrives
+  later than that stays without a name.
 - **After `avala.visitor.measurement_refused`, nothing more of that browser**, not
   even a page that was waiting or an event being sent again. One already on its way
   is covered: while the copy of the refusal is stored, the CRM deletes what arrives
@@ -82,8 +85,9 @@ turned on. A product goes on the list only once its privacy notice says so.
 
 ## Terms
 
-The worker's `visit-terms` job runs once a day (09:30 UTC) and only when
-`PHYND_CRM_VISIT_TERMS` is `report` (counts, in the log) or `delete`:
+The worker's `visit-terms` job runs once a day (09:30 UTC). It counts these visits
+in the log when `PHYND_CRM_VISIT_TERMS` is `report`, deletes them when it is
+`delete`, and otherwise leaves them:
 
 | What | Term |
 |---|---|

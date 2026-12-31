@@ -19,7 +19,7 @@ import {
   VisitorTrackingService,
   withTransaction,
 } from '@phynd/services'
-import { eq, isNotNull, isNull } from 'drizzle-orm'
+import { eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/webhooks/rate-limiter', () => ({
@@ -536,6 +536,65 @@ describe.skipIf(!ENABLED)('visits after a form or sign-in, refusal and terms, on
       // Even if one more visit arrives, it is nobody's.
       await visit('/rezagada', at(3))
       expect(await joinedPages(ANA)).toEqual(['/unida'])
+    })
+
+    it('of measurement deletes what was on its way, before, beside or after it', async () => {
+      const left = async () => {
+        const [rows, copies, conversionRows] = await Promise.all([
+          db.select().from(visitorSessions),
+          db.select().from(webhookEvents),
+          db.select().from(conversions),
+        ])
+        expect(JSON.stringify(copies)).not.toContain('/en-camino')
+        expect(JSON.stringify(conversionRows)).not.toContain(BROWSER)
+        return rows
+      }
+      const press = () =>
+        send('conversion.tracked', at(0, 2), { sessionId: BROWSER, eventName: 'boton' })
+      const refuses = () => send('visitor.measurement_refused', at(0, 1), { sessionId: BROWSER })
+
+      // After it.
+      await refuses()
+      expect(await visit('/en-camino', at(0))).toBe('processed')
+      await press()
+      expect(await left()).toEqual([])
+
+      // Beside it: the refusal has deleted, and its copy is not stored yet.
+      await startEmpty()
+      await db.execute(sql`create function slow_refusal() returns trigger language plpgsql as
+        $$ begin perform pg_sleep(0.4); return new; end $$`)
+      await db.execute(sql`create trigger slow_refusal before insert on webhook_events
+        for each row when (new.event_type = 'avala.visitor.measurement_refused')
+        execute function slow_refusal()`)
+      try {
+        const refusal = refuses()
+        await new Promise((done) => setTimeout(done, 150))
+        await Promise.all([visit('/en-camino', at(0)), press()])
+        await refusal
+        expect(await left()).toEqual([])
+      } finally {
+        await db.execute(sql`drop trigger slow_refusal on webhook_events`)
+        await db.execute(sql`drop function slow_refusal`)
+      }
+
+      // All at once, several times.
+      for (let round = 0; round < 8; round++) {
+        await startEmpty()
+        await Promise.all([
+          visit('/en-camino', at(0)),
+          visit('/en-camino-2', at(0, 1)),
+          refuses(),
+          press(),
+          visit('/en-camino-3', at(0, 2)),
+        ])
+        expect(await left()).toEqual([])
+      }
+    })
+
+    it('of measurement leaves other browsers alone', async () => {
+      await send('visitor.measurement_refused', at(0), { sessionId: 'browser-two' })
+      await visit('/de-otro', at(0, 1))
+      expect(await namelessPages()).toEqual(['/de-otro'])
     })
 
     it('of measurement keeps the visits joined before the limit, which carry the browser id', async () => {

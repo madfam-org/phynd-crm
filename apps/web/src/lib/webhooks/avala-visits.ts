@@ -123,6 +123,14 @@ export async function forgetAvalaBrowser(ctx: ServiceContext, payload: Payload) 
   await new VisitErasureService(ctx).forgetBrowser(AVALA_PRODUCT, externalSessionId)
 }
 
+/** After an event is stored: a browser that refused measurement leaves no visit, however it arrived. */
+export async function honourAvalaRefusal(ctx: ServiceContext, payload: Payload) {
+  const externalSessionId =
+    readString(payload.sessionId) ?? readString(readObject(payload.attribution).sessionId)
+  if (!externalSessionId) return
+  await new VisitErasureService(ctx).honourRefusal(AVALA_PRODUCT, externalSessionId)
+}
+
 /** The type of device, browser and system, without versions; the language and the country. */
 function browserOf(payload: Payload) {
   const country = readString(payload.country)

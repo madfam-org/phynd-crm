@@ -23,6 +23,7 @@ export const VISIT_JOIN_DAYS = 90
 /** `device_type` of a crawler or another program: its visits are never a person's. */
 export const PROGRAM_DEVICE = 'program'
 const DAY_MS = 24 * 60 * 60 * 1000
+const BROWSER_ROW_ATTEMPTS = 5
 
 /** What a visit's sender knows about the browser, besides its random id. */
 interface VisitDetails {
@@ -167,13 +168,12 @@ export class VisitorTrackingService {
   ) {
     const values = { ...data, product: data.product ?? UNKNOWN_VISIT_PRODUCT }
     // Two first visits can arrive at once: the one that does not create the row
-    // waits for the other, and then finds it.
-    const row =
-      (await this.updateBrowserRow(values)) ??
-      (await this.createBrowserRow(values)) ??
-      (await this.updateBrowserRow(values))
-    if (!row) throw new Error("The browser's row was deleted while its visit was being stored")
-    return row
+    // waits for the other, and then finds it, unless a refusal deletes it first.
+    for (let attempt = 0; attempt < BROWSER_ROW_ATTEMPTS; attempt++) {
+      const row = (await this.updateBrowserRow(values)) ?? (await this.createBrowserRow(values))
+      if (row) return row
+    }
+    throw new Error("The browser's row kept being deleted while its visit was being stored")
   }
 
   private async updateBrowserRow(data: BrowserReport): Promise<SessionRow | null> {

@@ -138,7 +138,6 @@ describe('VisitorTrackingService', () => {
       await service.upsertFromWebhook({
         externalSessionId: 'browser-1',
         product: 'avala',
-        pageViewCount: 1,
         startedAt: new Date(),
       })
       expect(mockDb._qb.where).toHaveBeenNthCalledWith(1, {
@@ -272,6 +271,22 @@ describe('VisitorTrackingService', () => {
       })
       expect(result).toBeDefined()
       expect(mockDb.insert).toHaveBeenCalled()
+    })
+
+    it('stores the visits and their number together, with the row locked', async () => {
+      answerInOrder([{ contactId: null }], [makePageView(), makePageView({ id: 'pv-002' })])
+      const added = await service.recordPageViews('session-001', [
+        { url: 'https://example.com/a' },
+        { url: 'https://example.com/b' },
+      ])
+      expect(added).toHaveLength(2)
+      expect(mockDb.transaction).toHaveBeenCalledTimes(1)
+      expect(mockDb._qb.for).toHaveBeenCalledWith('update')
+      expect(mockDb._qb.values).toHaveBeenCalledWith([
+        { url: 'https://example.com/a', sessionId: 'session-001' },
+        { url: 'https://example.com/b', sessionId: 'session-001' },
+      ])
+      expect(mockDb._qb.set).toHaveBeenCalledWith({ pageViewCount: { _tag: 'sql' } })
     })
 
     it('refuses to add a visit to a row joined to a contact', async () => {

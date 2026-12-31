@@ -31,6 +31,13 @@ interface VisitDetails {
   duration?: number
 }
 
+interface VisitedPage {
+  url: string
+  title?: string
+  duration?: number
+  viewedAt?: Date
+}
+
 export class VisitorTrackingService {
   constructor(private readonly ctx: ServiceContext) {}
 
@@ -113,13 +120,13 @@ export class VisitorTrackingService {
 
   /**
    * Stores what a product reports about one browser. The row never names a
-   * person: only `attachVisits` joins visits to one.
+   * person: only `attachVisits` joins visits to one. Its number of visits is
+   * not the sender's to say: `recordPageViews` counts the ones stored.
    */
   async upsertFromWebhook(
     data: VisitDetails & {
       externalSessionId: string
       product?: string
-      pageViewCount?: number
       startedAt: Date
       endedAt?: Date
     },
@@ -131,7 +138,6 @@ export class VisitorTrackingService {
       const [updated] = await this.ctx.db
         .update(visitorSessions)
         .set({
-          pageViewCount: data.pageViewCount ?? existing.pageViewCount,
           duration: data.duration ?? existing.duration,
           endedAt: data.endedAt ?? existing.endedAt,
         })
@@ -241,25 +247,42 @@ export class VisitorTrackingService {
   }
 
   /** Adds a visit to a browser's row, never to a person's. */
-  async recordPageView(data: {
-    sessionId: string
-    url: string
-    title?: string
-    duration?: number
-    viewedAt?: Date
-  }) {
-    const [session] = await this.ctx.db
-      .select({ contactId: visitorSessions.contactId })
-      .from(visitorSessions)
-      .where(eq(visitorSessions.id, data.sessionId))
-      .limit(1)
-    if (session?.contactId) {
-      throw new ConflictError('A visit cannot be added to a session already joined to a contact')
-    }
-
-    const [pageView] = await this.ctx.db.insert(visitorPageViews).values(data).returning()
+  async recordPageView(data: VisitedPage & { sessionId: string }) {
+    const { sessionId, ...page } = data
+    const [pageView] = await this.recordPageViews(sessionId, [page])
     // biome-ignore lint/style/noNonNullAssertion: Drizzle .returning() always returns the inserted row
     return pageView!
+  }
+
+  /**
+   * Adds visits to a browser's row and sets its number of visits from the ones
+   * it holds. The row is locked first, so visits that arrive together are all
+   * counted.
+   */
+  async recordPageViews(sessionId: string, pages: VisitedPage[]) {
+    return this.ctx.db.transaction(async (tx) => {
+      const [session] = await tx
+        .select({ contactId: visitorSessions.contactId })
+        .from(visitorSessions)
+        .where(eq(visitorSessions.id, sessionId))
+        .limit(1)
+        .for('update')
+      if (session?.contactId) {
+        throw new ConflictError('A visit cannot be added to a session already joined to a contact')
+      }
+
+      const added = await tx
+        .insert(visitorPageViews)
+        .values(pages.map((page) => ({ ...page, sessionId })))
+        .returning()
+      await tx
+        .update(visitorSessions)
+        .set({
+          pageViewCount: sql`(select count(*)::int from ${visitorPageViews} where ${visitorPageViews.sessionId} = ${sessionId})`,
+        })
+        .where(eq(visitorSessions.id, sessionId))
+      return added
+    })
   }
 
   async getPageViews(sessionId: string) {

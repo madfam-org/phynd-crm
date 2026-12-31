@@ -635,7 +635,6 @@ async function upsertVisitorSession(
     product: AVALA_PRODUCT,
     referrer: data.referrer,
     startedAt: data.startedAt,
-    pageViewCount: 1,
   })
 }
 

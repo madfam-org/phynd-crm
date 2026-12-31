@@ -41,6 +41,29 @@ const WAITLIST = {
   attribution: { sourcePage: '/explorar/estandares/EC0000' },
 }
 
+const FROM_GOOGLE = {
+  lead: { id: 'avala-lead-3', source: 'marketing_contact', message: 'Hola' },
+  attribution: {
+    sourcePage: '/contacto',
+    utmSource: 'boletin',
+    utmCampaign: 'enero',
+    firstArrival: {
+      // 9 p. m. of the 4th in Mexico City.
+      at: '2027-01-05T03:00:00.000Z',
+      page: '/precios',
+      site: 'https://www.google.com/',
+      utmSource: 'boletin',
+      utmCampaign: 'enero',
+      utmTerm: 'dc3',
+    },
+  },
+}
+
+const BROKEN_ARRIVAL = {
+  lead: { source: 'marketing_contact' },
+  attribution: { sourcePage: '/contacto', firstArrival: { at: 'ayer', page: 7, site: null } },
+}
+
 const MALFORMED = { lead: { interests: 'demo', leadType: 42 }, attribution: [] }
 
 const LONG = {
@@ -120,12 +143,42 @@ describe('avalaLeadNote', () => {
   })
 })
 
+describe('how the person first reached Avala', () => {
+  it('is the referrer and the landing page, and a line of the note', () => {
+    const context = readAvalaLeadContext(FROM_GOOGLE)
+    expect(avalaLeadAttribution(context)).toEqual({
+      utm_source: 'boletin',
+      utm_campaign: 'enero',
+      referrer: 'https://www.google.com/',
+      landing_page: '/precios',
+    })
+    const note = avalaLeadNote(context)
+    expect(note).toContain('— vía formulario de Avala · /contacto')
+    expect(note).toContain(
+      '— primera llegada: 4 de enero de 2027 · desde https://www.google.com/ · a /precios · campaña boletin, enero, dc3',
+    )
+  })
+
+  it('leaves no line or value when it cannot be read', () => {
+    const context = readAvalaLeadContext(BROKEN_ARRIVAL)
+    expect(avalaLeadAttribution(context)).toEqual({ landing_page: '/contacto' })
+    expect(avalaLeadNote(context)).not.toContain('primera llegada')
+  })
+})
+
 describe('the backfill script writes what the receiver writes', () => {
   it('uses the same author', () => {
     expect(backfill.AVALA_SERVICE_ACTOR).toBe(AVALA_SERVICE_ACTOR)
   })
 
-  for (const [name, payload] of Object.entries({ SALES_REQUEST, WAITLIST, MALFORMED, LONG })) {
+  for (const [name, payload] of Object.entries({
+    SALES_REQUEST,
+    WAITLIST,
+    FROM_GOOGLE,
+    BROKEN_ARRIVAL,
+    MALFORMED,
+    LONG,
+  })) {
     it(`same context, note and attribution for ${name}`, () => {
       const context = readAvalaLeadContext(payload)
       expect(backfill.readAvalaLeadContext(payload)).toEqual(context)

@@ -76,6 +76,7 @@ const ATTRIBUTION_LIMITS = {
   utm_source: 255,
   utm_medium: 255,
   utm_campaign: 255,
+  referrer: 500,
   landing_page: 500,
   lead_type: 255,
 }
@@ -88,6 +89,19 @@ function readObject(value) {
 
 function readString(value) {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined
+}
+
+function readFirstArrival(value) {
+  const arrival = readObject(value)
+  if (Object.keys(arrival).length === 0) return undefined
+  return {
+    at: readString(arrival.at),
+    page: readString(arrival.page),
+    site: readString(arrival.site),
+    campaign: ['utmSource', 'utmMedium', 'utmCampaign', 'utmContent', 'utmTerm']
+      .map((tag) => readString(arrival[tag]))
+      .filter((tag) => tag !== undefined),
+  }
 }
 
 export function readAvalaLeadContext(payload) {
@@ -111,6 +125,7 @@ export function readAvalaLeadContext(payload) {
     utmSource: readString(attribution.utmSource),
     utmMedium: readString(attribution.utmMedium),
     utmCampaign: readString(attribution.utmCampaign),
+    firstArrival: readFirstArrival(attribution.firstArrival),
   }
 }
 
@@ -123,7 +138,8 @@ export function avalaLeadAttribution(context) {
     utm_source: context.utmSource,
     utm_medium: context.utmMedium,
     utm_campaign: context.utmCampaign,
-    landing_page: context.sourcePage,
+    referrer: context.firstArrival?.site,
+    landing_page: context.firstArrival?.page ?? context.sourcePage,
     lead_type: context.leadType,
   }
   const attribution = {}
@@ -132,6 +148,20 @@ export function avalaLeadAttribution(context) {
     if (typeof value === 'string' && value.trim() !== '') attribution[key] = value.trim().slice(0, max)
   }
   return Object.keys(attribution).length > 0 ? attribution : null
+}
+
+function firstArrivalLine({ at, page, site, campaign }) {
+  const date = new Date(at ?? '')
+  return [
+    Number.isNaN(date.getTime())
+      ? undefined
+      : date.toLocaleDateString('es-MX', { dateStyle: 'long', timeZone: 'America/Mexico_City' }),
+    site && `desde ${site}`,
+    page && `a ${page}`,
+    campaign.length > 0 && `campaña ${campaign.join(', ')}`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 export function avalaLeadNote(context) {
@@ -143,6 +173,8 @@ export function avalaLeadNote(context) {
   if (context.ecCode) lines.push(`— estándar: ${context.ecCode}`)
   if (context.intent) lines.push(`— intención: ${context.intent}`)
   if (context.interests.length > 0) lines.push(`— intereses: ${context.interests.join(', ')}`)
+  const arrival = context.firstArrival && firstArrivalLine(context.firstArrival)
+  if (arrival) lines.push(`— primera llegada: ${arrival}`)
   if (isAvalaWaitlistLead(context)) lines.push(`— ${WAITLIST_LINE}`)
   return lines.join('\n')
 }

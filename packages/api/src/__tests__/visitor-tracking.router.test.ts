@@ -19,6 +19,7 @@ function createMockCtx(): ServiceContext {
   const qb = {
     _result: [] as unknown[],
     delete: vi.fn(),
+    for: vi.fn(),
     from: vi.fn(),
     groupBy: vi.fn(),
     innerJoin: vi.fn(),

@@ -23,9 +23,9 @@ resources:
 # web-deployment.yaml alone and deployed nothing: the same judged-a-value-
 # never-deployed trap enclii#373 fixed in the onboarding gate. Bump HERE.
 images:
-- digest: sha256:44a9c208be39187d52c6fbaf18603b376d541a5553711f3a4eeafb9e243696f9
+- digest: sha256:17b08cf2c383c9774a6be40e814ceab54ac4fba52ca566e9e24036bd0cc9bc7b
   name: ghcr.io/madfam-org/phynd-crm/web
   newName: ghcr.io/madfam-org/phynd-crm/web
-- digest: sha256:f6a1c64aaa02de98f3e08125d7b03fb693135a4bd92e4269a651b5179324545f
+- digest: sha256:7ec8133c1599ff7cd5c04e7adf3ab4aed3b6255e5777c0e972d152ffc33e6433
   name: ghcr.io/madfam-org/phynd-crm/worker
   newName: ghcr.io/madfam-org/phynd-crm/worker

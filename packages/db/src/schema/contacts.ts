@@ -39,6 +39,12 @@ export const contacts = pgTable(
     email: varchar('email', { length: 255 }),
     phone: varchar('phone', { length: 50 }),
     company: varchar('company', { length: 255 }),
+    // The same for every spelling of one company, worked out by Postgres from
+    // `company` (`normalized_company_key`, migration 0029): it groups the people
+    // of an organization. NULL = no company, or an answer that names none.
+    companyKey: varchar('company_key', { length: 32 }).generatedAlwaysAs(
+      sql`normalized_company_key(company)`,
+    ),
     // Name the person wants to be called by (portal greeting, hand-written comms).
     preferredName: varchar('preferred_name', { length: 255 }),
     spanishFormality: varchar('spanish_formality', { length: 8 }).$type<SpanishFormality>(),
@@ -65,6 +71,7 @@ export const contacts = pgTable(
   },
   (table) => [
     uniqueIndex('contacts_external_janua_id_uniq').on(table.externalJanuaId),
+    index('contacts_company_key_idx').on(table.companyKey),
     index('contacts_coforma_cab_membership_id_idx').on(table.coformaCabMembershipId),
     check(
       'contacts_lifecycle_stage_check',

@@ -180,6 +180,7 @@ export const MCP_COVERAGE: Readonly<Record<string, ProcedureCoverage>> = {
   'paymentEvidence.*': { exempt: MONEY },
   'quotes.*': { exempt: MONEY },
   'orders.*': { exempt: MONEY },
+  'organizations.*': { exempt: NEXT_SLICE },
   'grants.*': { exempt: 'grant applications and their approval queue: not the sales pipeline' },
   'federationHealth.*': { exempt: 'infrastructure probe of the upstream providers' },
   'unifiedProfile.*': { exempt: FEDERATION },

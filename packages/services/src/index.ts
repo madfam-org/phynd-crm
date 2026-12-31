@@ -228,6 +228,18 @@ export { NotesService } from './notes/notes.service'
 export { NotificationsService } from './notifications/notifications.service'
 export { OffersService } from './offers/offers.service'
 export {
+  type OrganizationDay,
+  type OrganizationDetail,
+  type OrganizationPerson,
+  type OrganizationPlanChange,
+  type OrganizationRequest,
+  type OrganizationsPage,
+  ORGANIZATION_ROWS_SHOWN,
+  OrganizationsService,
+  type OrganizationSummary,
+  type PlanChange,
+} from './organizations/organizations.service'
+export {
   ClientProjectOnboardingService,
   type ClientProjectDeliveryTrack,
   type ClientProjectKind,

@@ -2,6 +2,7 @@ import {
   Activity,
   BarChart3,
   Briefcase,
+  Building2,
   Contact,
   Eye,
   FileText,
@@ -27,6 +28,7 @@ export interface NavigationItem {
 export const navigation: NavigationItem[] = [
   { name: 'Dashboard', href: '/overview', icon: LayoutDashboard },
   { name: 'Contacts', href: '/contacts', icon: Contact },
+  { name: 'Organizations', href: '/organizations', icon: Building2 },
   { name: 'Leads', href: '/leads', icon: Target },
   { name: 'Opportunities', href: '/opportunities', icon: TrendingUp },
   { name: 'Quotes', href: '/quotes', icon: FileText },

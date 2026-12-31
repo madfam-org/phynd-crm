@@ -68,6 +68,16 @@ jobs:
         env:
           PHYND_LEAD_TRANSFER_IT_DATABASE_URL: postgresql://phynd:phynd@localhost:5432/phynd_crm
           PHYND_LEAD_TRANSFER_IT_REQUIRED: "true"
+      - name: Organizations integration test (Postgres)
+        # Every spelling of a company is one organization, two companies never
+        # are, and its page joins only its own people's requests, plans, days
+        # and time. The test creates and migrates its own database
+        # (phynd_crm_organizations_it) with scripts/db-migrate.mjs.
+        # REQUIRED makes it fail, not skip, if the URL is missing.
+        run: pnpm --filter @phynd/services exec vitest run src/__tests__/organizations-postgres.integration.test.ts
+        env:
+          PHYND_ORGANIZATIONS_IT_DATABASE_URL: postgresql://phynd:phynd@localhost:5432/phynd_crm
+          PHYND_ORGANIZATIONS_IT_REQUIRED: "true"
       - name: Avala news consent integration test (Postgres)
         # A ticked box with its words becomes a granted email consent the send
         # gate accepts; an untouched box, a yes without words, a repeat and a

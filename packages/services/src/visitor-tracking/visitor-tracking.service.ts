@@ -1,17 +1,27 @@
 import { createHash } from 'node:crypto'
 import { isFeatureEnabled } from '@phynd/config/features'
-import { UNKNOWN_VISIT_PRODUCT, leads, visitorPageViews, visitorSessions } from '@phynd/db/schema'
+import { laterVisitsJoin } from '@phynd/config/visits'
+import {
+  UNKNOWN_VISIT_PRODUCT,
+  contacts,
+  leads,
+  visitorPageViews,
+  visitorSessions,
+} from '@phynd/db/schema'
 import { and, desc, eq, gte, isNotNull, isNull, lte, sql } from 'drizzle-orm'
 import { type ServiceContext, withTransaction } from '../context'
 import { ConflictError } from '../errors'
 import { LeadScoringService } from '../lead-scoring/lead-scoring.service'
 
 /**
- * A form may join to the person who sent it their visits of this many days
- * before it, on the product it belongs to, and none made after it. The owner
- * set this limit: changing it is the owner's decision.
+ * A form or sign-in may join to the person their visits of this many days
+ * before it, on the product it belongs to. Where `laterVisitsJoin` says so, it
+ * also joins those of as many days after it. The owner set this limit:
+ * changing it is the owner's decision.
  */
 export const VISIT_JOIN_DAYS = 90
+/** `device_type` of a crawler or another program: its visits are never a person's. */
+export const PROGRAM_DEVICE = 'program'
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /** What a visit's sender knows about the browser, besides its random id. */
@@ -22,6 +32,7 @@ interface VisitDetails {
   deviceType?: string
   browser?: string
   os?: string
+  language?: string
   referrer?: string
   utmSource?: string
   utmMedium?: string
@@ -36,6 +47,15 @@ interface VisitedPage {
   title?: string
   duration?: number
   viewedAt?: Date
+}
+
+type SessionRow = typeof visitorSessions.$inferSelect
+
+const daysFrom = (moment: Date, days: number) => new Date(moment.getTime() + days * DAY_MS)
+
+/** What `follows_browser` holds: it finds the browser again without keeping its id. */
+export function browserKey(product: string, externalSessionId: string): string {
+  return createHash('sha256').update(`${product}:${externalSessionId}`).digest('hex')
 }
 
 export class VisitorTrackingService {
@@ -140,10 +160,20 @@ export class VisitorTrackingService {
         .set({
           duration: data.duration ?? existing.duration,
           endedAt: data.endedAt ?? existing.endedAt,
+          deviceType: data.deviceType ?? existing.deviceType,
+          browser: data.browser ?? existing.browser,
+          os: data.os ?? existing.os,
+          language: data.language ?? existing.language,
+          ipCountry: data.ipCountry ?? existing.ipCountry,
+          // The site it came from the first time; older rows may hold a label.
+          referrer: isSite(existing.referrer)
+            ? existing.referrer
+            : (data.referrer ?? existing.referrer),
         })
         .where(eq(visitorSessions.id, existing.id))
         .returning()
-      return updated ?? null
+      // Deleted a moment ago (a refusal, or its term): the visit starts a new row.
+      if (updated) return updated
     }
 
     const [created] = await this.ctx.db
@@ -155,15 +185,19 @@ export class VisitorTrackingService {
   }
 
   /**
-   * Joins to a person the visits that led to one conversion (a form, for
-   * example): those the same browser made on the same product in the
+   * Joins to a person the visits that led to one conversion (a form or a
+   * sign-in): those the same browser made on the same product in the
    * `VISIT_JOIN_DAYS` days before it. They move to a row of their own, which
-   * does not keep the browser's id. The browser's row stays without a name, so
-   * nothing it does later reaches the person, and older visits stay behind.
+   * does not keep the browser's id; the browser's row stays without a name.
+   *
+   * With `joinLater`, on a product where `laterVisitsJoin`, that row also takes
+   * the visits of the `VISIT_JOIN_DAYS` days after it (`recordVisit`). The last
+   * person to send a form or sign in on a browser is the one it follows.
    *
    * `reference` names the conversion. Repeating it returns the same row and
-   * joins nothing more. If the sender does not say the product, no earlier
-   * visit is joined: they cannot be shown to belong to it.
+   * joins nothing more, unless it is a later sign-in, which starts the days
+   * again. Returns null for a person who refused. If the sender does not say
+   * the product, no visit is joined: they cannot be shown to belong to it.
    */
   async attachVisits(
     data: VisitDetails & {
@@ -172,78 +206,240 @@ export class VisitorTrackingService {
       contactId: string
       convertedAt: Date
       reference: string
+      joinLater?: boolean
     },
   ) {
-    const { externalSessionId, convertedAt, reference, ...details } = data
+    const { externalSessionId, convertedAt, reference, joinLater, ...details } = data
     const product = data.product ?? UNKNOWN_VISIT_PRODUCT
     const attachedId = `attached:${createHash('sha256').update(`${product}:${reference}`).digest('hex')}`
 
     return this.ctx.db.transaction(async (tx) => {
-      const [already] = await tx
-        .select()
-        .from(visitorSessions)
-        .where(
-          and(
-            eq(visitorSessions.externalSessionId, attachedId),
-            isNotNull(visitorSessions.attachedAt),
-          ),
-        )
-        .limit(1)
-      if (already) return already
+      const service = new VisitorTrackingService(withTransaction(this.ctx, tx))
+      if (await service.refusedToJoin(data.contactId)) return null
 
-      const [created] = await tx
-        .insert(visitorSessions)
-        .values({
-          ...details,
+      const already = await service.getAttached(attachedId)
+      const follows = joinLater === true && laterVisitsJoin(product)
+      if (already && !(follows && isLaterThan(convertedAt, already.endedAt))) return already
+
+      const browser = await service.lockBrowserSession(externalSessionId, product)
+      const attached =
+        already ??
+        (await service.insertAttached({
+          ...browserDetails(browser),
+          ...withoutUndefined(details),
           externalSessionId: attachedId,
           product,
           identified: true,
           attachedAt: new Date(),
           startedAt: convertedAt,
           endedAt: convertedAt,
-        })
-        .returning()
-      // biome-ignore lint/style/noNonNullAssertion: Drizzle .returning() always returns the inserted row
-      const attached = created!
-      if (product === UNKNOWN_VISIT_PRODUCT) return attached
-
-      const browser = await new VisitorTrackingService(
-        withTransaction(this.ctx, tx),
-      ).getBrowserSession(externalSessionId, product)
-      if (!browser) return attached
-
-      const moved = await tx
-        .update(visitorPageViews)
-        .set({ sessionId: attached.id })
-        .where(
-          and(
-            eq(visitorPageViews.sessionId, browser.id),
-            gte(
-              visitorPageViews.viewedAt,
-              new Date(convertedAt.getTime() - VISIT_JOIN_DAYS * DAY_MS),
-            ),
-            lte(visitorPageViews.viewedAt, convertedAt),
-          ),
-        )
-        .returning({ viewedAt: visitorPageViews.viewedAt })
-      if (moved.length === 0) return attached
-
-      await tx
-        .update(visitorSessions)
-        .set({
-          pageViewCount: sql`greatest(${visitorSessions.pageViewCount} - ${moved.length}, 0)`,
-        })
-        .where(eq(visitorSessions.id, browser.id))
-      const [updated] = await tx
-        .update(visitorSessions)
-        .set({
-          pageViewCount: moved.length,
-          startedAt: new Date(Math.min(...moved.map((view) => view.viewedAt.getTime()))),
-        })
-        .where(eq(visitorSessions.id, attached.id))
-        .returning()
-      return updated ?? attached
+        }))
+      if (product === UNKNOWN_VISIT_PRODUCT || browser?.deviceType === PROGRAM_DEVICE) {
+        return attached
+      }
+      const key = follows ? browserKey(product, externalSessionId) : null
+      return service.gatherVisits(attached, browser?.id ?? null, convertedAt, key)
     })
+  }
+
+  /** Brings a person's row the browser's visits; with a `key`, the later ones too. */
+  private async gatherVisits(
+    attached: SessionRow,
+    browserId: string | null,
+    convertedAt: Date,
+    key: string | null,
+  ): Promise<SessionRow> {
+    const until = key ? await this.follow(key, attached.id, convertedAt) : null
+    if (!browserId) return attached
+    return (
+      (await this.moveVisits(browserId, attached.id, convertedAt, until ?? convertedAt)) ?? attached
+    )
+  }
+
+  private async getAttached(attachedId: string) {
+    const [attached] = await this.ctx.db
+      .select()
+      .from(visitorSessions)
+      .where(
+        and(
+          eq(visitorSessions.externalSessionId, attachedId),
+          isNotNull(visitorSessions.attachedAt),
+        ),
+      )
+      .limit(1)
+    return attached ?? null
+  }
+
+  /** Moves a browser's visits of the days before a conversion, and up to `until`, to a person. */
+  private async moveVisits(browserId: string, attachedId: string, convertedAt: Date, until: Date) {
+    const moved = await this.ctx.db
+      .update(visitorPageViews)
+      .set({ sessionId: attachedId })
+      .where(
+        and(
+          eq(visitorPageViews.sessionId, browserId),
+          gte(visitorPageViews.viewedAt, daysFrom(convertedAt, -VISIT_JOIN_DAYS)),
+          lte(visitorPageViews.viewedAt, until),
+        ),
+      )
+      .returning({ id: visitorPageViews.id })
+    if (moved.length === 0) return null
+    await this.recount(browserId)
+    return this.recount(attachedId)
+  }
+
+  /**
+   * Whether the person refused to have visits joined to them, on this contact or
+   * on another one with their email. A refusal and a form wait for each other.
+   */
+  private async refusedToJoin(contactId: string): Promise<boolean> {
+    const [person] = await this.ctx.db
+      .select({ email: contacts.email, refusedAt: contacts.visitJoinRefusedAt })
+      .from(contacts)
+      .where(eq(contacts.id, contactId))
+      .limit(1)
+      .for('share')
+    if (person?.refusedAt) return true
+    if (!person?.email) return false
+    const [other] = await this.ctx.db
+      .select({ id: contacts.id })
+      .from(contacts)
+      .where(
+        and(
+          sql`lower(${contacts.email}) = lower(${person.email})`,
+          isNotNull(contacts.visitJoinRefusedAt),
+        ),
+      )
+      .limit(1)
+    return other !== undefined
+  }
+
+  /** The browser's row, held until the transaction ends, so no visit slips in between. */
+  private async lockBrowserSession(externalSessionId: string, product: string) {
+    if (product === UNKNOWN_VISIT_PRODUCT) return null
+    const [session] = await this.ctx.db
+      .select()
+      .from(visitorSessions)
+      .where(
+        and(
+          eq(visitorSessions.product, product),
+          eq(visitorSessions.externalSessionId, externalSessionId),
+          isNull(visitorSessions.contactId),
+        ),
+      )
+      .limit(1)
+      .for('update')
+    return session ?? null
+  }
+
+  private async insertAttached(values: typeof visitorSessions.$inferInsert): Promise<SessionRow> {
+    const [created] = await this.ctx.db.insert(visitorSessions).values(values).returning()
+    // biome-ignore lint/style/noNonNullAssertion: Drizzle .returning() always returns the inserted row
+    return created!
+  }
+
+  /**
+   * From this conversion on, the browser's visits join `sessionId`, instead of
+   * whoever they joined before. Returns until when, or null if the browser
+   * already follows a newer conversion.
+   */
+  private async follow(key: string, sessionId: string, convertedAt: Date): Promise<Date | null> {
+    const [current] = await this.ctx.db
+      .select({ id: visitorSessions.id, endedAt: visitorSessions.endedAt })
+      .from(visitorSessions)
+      .where(eq(visitorSessions.followsBrowser, key))
+      .limit(1)
+      .for('update')
+    if (current && current.id !== sessionId) {
+      if (current.endedAt && current.endedAt > convertedAt) return null
+      await this.ctx.db
+        .update(visitorSessions)
+        .set({ followsBrowser: null, followUntil: null })
+        .where(eq(visitorSessions.id, current.id))
+    }
+    const until = daysFrom(convertedAt, VISIT_JOIN_DAYS)
+    await this.ctx.db
+      .update(visitorSessions)
+      .set({ followsBrowser: key, followUntil: until, endedAt: convertedAt })
+      .where(eq(visitorSessions.id, sessionId))
+    return until
+  }
+
+  /** Sets a row's number of visits, their time and its start from the visits it holds. */
+  private async recount(sessionId: string) {
+    const held = sql`from ${visitorPageViews} where ${visitorPageViews.sessionId} = ${sessionId}`
+    const [updated] = await this.ctx.db
+      .update(visitorSessions)
+      .set({
+        pageViewCount: sql`(select count(*)::int ${held})`,
+        duration: sql`coalesce((select sum(${visitorPageViews.duration})::int ${held}), ${visitorSessions.duration})`,
+        startedAt: sql`least(${visitorSessions.startedAt}, (select min(${visitorPageViews.viewedAt}) ${held}))`,
+      })
+      .where(eq(visitorSessions.id, sessionId))
+      .returning()
+    return updated ?? null
+  }
+
+  /**
+   * Stores one visit a product reports. It lands on the browser's row, which
+   * has no name, unless the browser's later visits join a person and it was
+   * made between their last form or sign-in and `follow_until`.
+   */
+  async recordVisit(
+    visit: VisitDetails & { externalSessionId: string; product?: string; startedAt: Date },
+    pages: VisitedPage[],
+  ) {
+    const product = visit.product ?? UNKNOWN_VISIT_PRODUCT
+    await this.ctx.db.transaction(async (tx) => {
+      const service = new VisitorTrackingService(withTransaction(this.ctx, tx))
+      // Writing the browser's row holds it: a form of that moment waits.
+      const browser = await service.upsertFromWebhook(visit)
+      const person =
+        laterVisitsJoin(product) && browser.deviceType !== PROGRAM_DEVICE
+          ? await service.followedBy(browserKey(product, visit.externalSessionId))
+          : null
+      const theirs = pages.filter((page) => person !== null && isLaterVisit(page, person))
+      if (person) await service.storePages(person.id, theirs)
+      await service.storePages(
+        browser.id,
+        pages.filter((page) => !theirs.includes(page)),
+      )
+    })
+  }
+
+  /** The person's row a browser's visits join now, held until the transaction ends. */
+  private async followedBy(key: string) {
+    const [person] = await this.ctx.db
+      .select({
+        id: visitorSessions.id,
+        endedAt: visitorSessions.endedAt,
+        followUntil: visitorSessions.followUntil,
+      })
+      .from(visitorSessions)
+      .where(eq(visitorSessions.followsBrowser, key))
+      .limit(1)
+      .for('update')
+    return person ?? null
+  }
+
+  /** The person signed out: the browser's visits from now on carry no name. */
+  async stopFollowing(product: string, externalSessionId: string) {
+    const ended = await this.ctx.db
+      .update(visitorSessions)
+      .set({ followsBrowser: null, followUntil: null })
+      .where(eq(visitorSessions.followsBrowser, browserKey(product, externalSessionId)))
+      .returning({ id: visitorSessions.id })
+    return ended.length > 0
+  }
+
+  private async storePages(sessionId: string, pages: VisitedPage[]) {
+    if (pages.length === 0) return []
+    const added = await this.ctx.db
+      .insert(visitorPageViews)
+      .values(pages.map((page) => ({ ...page, sessionId })))
+      .returning()
+    await this.recount(sessionId)
+    return added
   }
 
   /** Adds a visit to a browser's row, never to a person's. */
@@ -271,17 +467,7 @@ export class VisitorTrackingService {
         throw new ConflictError('A visit cannot be added to a session already joined to a contact')
       }
 
-      const added = await tx
-        .insert(visitorPageViews)
-        .values(pages.map((page) => ({ ...page, sessionId })))
-        .returning()
-      await tx
-        .update(visitorSessions)
-        .set({
-          pageViewCount: sql`(select count(*)::int from ${visitorPageViews} where ${visitorPageViews.sessionId} = ${sessionId})`,
-        })
-        .where(eq(visitorSessions.id, sessionId))
-      return added
+      return new VisitorTrackingService(withTransaction(this.ctx, tx)).storePages(sessionId, pages)
     })
   }
 
@@ -322,4 +508,38 @@ export class VisitorTrackingService {
       // Non-blocking: scoring failure should not break visitor tracking
     }
   }
+}
+
+/** What the browser's row knows that its joined visits should keep. */
+function browserDetails(browser: SessionRow | null): VisitDetails {
+  return {
+    deviceType: browser?.deviceType ?? undefined,
+    browser: browser?.browser ?? undefined,
+    os: browser?.os ?? undefined,
+    language: browser?.language ?? undefined,
+    ipCountry: browser?.ipCountry ?? undefined,
+    referrer: browser && isSite(browser.referrer) ? browser.referrer : undefined,
+  }
+}
+
+const isSite = (referrer: string | null): referrer is string =>
+  referrer !== null && /^https?:\/\//.test(referrer)
+
+const isLaterThan = (moment: Date, other: Date | null) => other !== null && moment > other
+
+function isLaterVisit(
+  page: VisitedPage,
+  person: { endedAt: Date | null; followUntil: Date | null },
+): boolean {
+  const viewedAt = page.viewedAt ?? new Date()
+  return (
+    person.endedAt !== null &&
+    person.followUntil !== null &&
+    viewedAt >= person.endedAt &&
+    viewedAt <= person.followUntil
+  )
+}
+
+function withoutUndefined<T extends object>(value: T): T {
+  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T
 }

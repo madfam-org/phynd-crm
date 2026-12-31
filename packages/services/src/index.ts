@@ -304,4 +304,10 @@ export {
   VISIT_JOIN_DAYS,
   VisitorTrackingService,
 } from './visitor-tracking/visitor-tracking.service'
+export { VisitErasureService } from './visitor-tracking/visit-erasure.service'
+export {
+  VISIT_TERMS,
+  type VisitTermsCount,
+  VisitTermsService,
+} from './visitor-tracking/visit-terms.service'
 export { EmailService, resolveSenderIdentity } from './email/email.service'

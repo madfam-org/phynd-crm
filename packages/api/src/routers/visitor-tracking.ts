@@ -1,8 +1,10 @@
 import { isFeatureEnabled } from '@phynd/config/features'
-import { VisitorTrackingService } from '@phynd/services'
+import { VisitErasureService, VisitorTrackingService } from '@phynd/services'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
-import { protectedProcedure, router } from '../trpc'
+import { protectedProcedure, requireRole, router } from '../trpc'
+
+const adminProcedure = protectedProcedure.use(requireRole('admin'))
 
 function assertVisitorTracking() {
   if (!isFeatureEnabled('visitorTracking')) {
@@ -57,6 +59,14 @@ export const visitorTrackingRouter = router({
       const service = new VisitorTrackingService(ctx)
       return service.identifySession(input.sessionId, input.contactId)
     }),
+
+  /**
+   * The person asked not to have visits joined to them: deletes those that were,
+   * for good, and joins none from then on. Works whether tracking is on or off.
+   */
+  refuseForContact: adminProcedure
+    .input(z.object({ contactId: z.string().uuid() }))
+    .mutation(({ ctx, input }) => new VisitErasureService(ctx).refuseForContact(input.contactId)),
 
   recordAssetInteraction: protectedProcedure
     .input(

@@ -15,6 +15,7 @@ import { readObject, readString } from '@/lib/webhooks/avala-payload'
 import {
   endAvalaSignIn,
   forgetAvalaBrowser,
+  honourAvalaRefusal,
   joinAvalaFormVisits,
   joinAvalaSignInVisits,
   recordAvalaPage,
@@ -115,6 +116,7 @@ export async function POST(req: Request): Promise<NextResponse> {
   try {
     await processAvalaEvent(event)
     await recordWebhookEvent(event)
+    await honourAvalaRefusal(createAvalaContext(), event.payload ?? {})
 
     return NextResponse.json(
       { received: true, status: 'processed', event_id: eventId, event_type: eventType },

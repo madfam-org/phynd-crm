@@ -11,6 +11,9 @@ const VISIT_EVENTS = [
   'avala.conversion.tracked',
 ]
 
+/** The event with which a browser says that it turned measurement off. */
+const REFUSAL_EVENT = 'avala.visitor.measurement_refused'
+
 /** The browser's id in a stored copy: beside a form's details, or in the payload. */
 const formBrowser = () => sql`${webhookEvents.payload} #>> '{payload,attribution,sessionId}'`
 const eventBrowser = () => sql`${webhookEvents.payload} #>> '{payload,sessionId}'`
@@ -94,6 +97,27 @@ export class VisitErasureService {
         copiesEmptied: await service.emptyCopies([externalSessionId]),
       }
     })
+  }
+
+  /**
+   * Runs once an event of a browser is stored, the refusal itself included. A
+   * visit can be on its way when the browser refuses, and be stored beside or
+   * after the refusal: whichever of the two ends last finds the other here and
+   * deletes again. Returns null if the browser did not refuse.
+   */
+  async honourRefusal(product: string, externalSessionId: string) {
+    const [refusal] = await this.ctx.db
+      .select({ id: webhookEvents.id })
+      .from(webhookEvents)
+      .where(
+        and(
+          eq(webhookEvents.provider, 'avala'),
+          eq(webhookEvents.eventType, REFUSAL_EVENT),
+          eq(eventBrowser(), externalSessionId),
+        ),
+      )
+      .limit(1)
+    return refusal ? this.forgetBrowser(product, externalSessionId) : null
   }
 
   /** Deletes rows with their visits; the conversions that pointed to them stay. */

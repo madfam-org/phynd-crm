@@ -125,6 +125,7 @@ const mockLead = { id: 'lead-1', attribution: { landing_page: '/contacto' } }
 const mockVisitorSession = { id: 'visitor-session-1' }
 
 const mockGetByEmail = vi.fn().mockResolvedValue(null)
+const mockHonourRefusal = vi.fn().mockResolvedValue(null)
 const mockCreateContact = vi.fn().mockResolvedValue(mockContact)
 const mockGetDefaultPipeline = vi.fn().mockResolvedValue({ id: 'pipeline-1' })
 const mockGetStages = vi.fn().mockResolvedValue([{ id: 'stage-1' }])
@@ -139,6 +140,9 @@ vi.mock('@phynd/services', () => ({
   withTransaction: (ctx: Record<string, unknown>, tx: unknown) => ({ ...ctx, db: tx }),
   NotesService: vi.fn().mockImplementation(() => ({
     create: mockCreateNote,
+  })),
+  VisitErasureService: vi.fn().mockImplementation(() => ({
+    honourRefusal: mockHonourRefusal,
   })),
   ContactsService: vi.fn().mockImplementation(() => ({
     getByEmail: mockGetByEmail,
@@ -220,6 +224,7 @@ beforeEach(() => {
   mockUpdateSet.mockClear()
   mockUpdateWhere.mockClear()
   mockGetByEmail.mockClear().mockResolvedValue(null)
+  mockHonourRefusal.mockClear()
   mockCreateContact.mockClear().mockResolvedValue(mockContact)
   mockGetDefaultPipeline.mockClear().mockResolvedValue({ id: 'pipeline-1' })
   mockGetStages.mockClear().mockResolvedValue([{ id: 'stage-1' }])
@@ -327,6 +332,8 @@ describe('POST /api/webhooks/avala', () => {
       expect(visit).not.toHaveProperty('contactId')
       expect(pages).toHaveLength(1)
     }
+    // Once each is stored: the browser may have refused while it was on its way.
+    expect(mockHonourRefusal.mock.calls).toEqual(Array(2).fill(['avala', 'avala-session-1']))
   })
 
   it('joins no visit when the form carries no identifier (the person asked not to be measured)', async () => {

@@ -38,8 +38,9 @@ organisation's invitation.
   job then erases it, whatever `PHYND_CRM_VISIT_TERMS` says. An event that arrives
   later than that stays without a name.
 - **After `avala.visitor.measurement_refused`, nothing more of that browser**, not
-  even a page that was waiting or an event being sent again: it would be stored as a
-  visit without a name.
+  even a page that was waiting or an event being sent again. One already on its way
+  is covered: while the copy of the refusal is stored, the CRM deletes what arrives
+  with that `sessionId`, before or after it.
 - **`referrer`** may come only on the first page of a visit. The browser's row keeps
   the first site it learns.
 

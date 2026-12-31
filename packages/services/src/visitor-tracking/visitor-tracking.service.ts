@@ -1,8 +1,35 @@
+import { createHash } from 'node:crypto'
 import { isFeatureEnabled } from '@phynd/config/features'
-import { leads, visitorPageViews, visitorSessions } from '@phynd/db/schema'
-import { and, desc, eq, isNull, sql } from 'drizzle-orm'
-import type { ServiceContext } from '../context'
+import { UNKNOWN_VISIT_PRODUCT, leads, visitorPageViews, visitorSessions } from '@phynd/db/schema'
+import { and, desc, eq, gte, isNotNull, isNull, lte, sql } from 'drizzle-orm'
+import { type ServiceContext, withTransaction } from '../context'
+import { ConflictError } from '../errors'
 import { LeadScoringService } from '../lead-scoring/lead-scoring.service'
+
+/**
+ * A form may join to the person who sent it their visits of this many days
+ * before it, on the product it belongs to, and none made after it. The owner
+ * set this limit: changing it is the owner's decision.
+ */
+export const VISIT_JOIN_DAYS = 90
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** What a visit's sender knows about the browser, besides its random id. */
+interface VisitDetails {
+  fingerprint?: string
+  ipCity?: string
+  ipCountry?: string
+  deviceType?: string
+  browser?: string
+  os?: string
+  referrer?: string
+  utmSource?: string
+  utmMedium?: string
+  utmCampaign?: string
+  utmTerm?: string
+  utmContent?: string
+  duration?: number
+}
 
 export class VisitorTrackingService {
   constructor(private readonly ctx: ServiceContext) {}
@@ -40,68 +67,180 @@ export class VisitorTrackingService {
       .limit(limit)
   }
 
+  /**
+   * A staff member says who a browser's visits belong to. The limit is the same
+   * as for a form, counted from now. A row that is already somebody's stays so.
+   */
   async identifySession(sessionId: string, contactId: string) {
-    const [updated] = await this.ctx.db
-      .update(visitorSessions)
-      .set({ contactId, identified: true })
+    const [session] = await this.ctx.db
+      .select()
+      .from(visitorSessions)
       .where(eq(visitorSessions.id, sessionId))
-      .returning()
+      .limit(1)
+    if (!session || session.contactId) return null
+
+    const attached = await this.attachVisits({
+      externalSessionId: session.externalSessionId,
+      product: session.product,
+      contactId,
+      convertedAt: new Date(),
+      reference: `session:${sessionId}:${contactId}`,
+    })
 
     // Recompute lead scores for leads linked to this contact
-    if (updated && isFeatureEnabled('leadScoring')) {
+    if (isFeatureEnabled('leadScoring')) {
       await this.triggerScoringForContact(contactId)
     }
 
-    return updated ?? null
+    return attached
   }
 
-  async upsertFromWebhook(data: {
-    externalSessionId: string
-    fingerprint?: string
-    contactId?: string
-    identified?: boolean
-    ipCity?: string
-    ipCountry?: string
-    deviceType?: string
-    browser?: string
-    os?: string
-    referrer?: string
-    utmSource?: string
-    utmMedium?: string
-    utmCampaign?: string
-    utmTerm?: string
-    utmContent?: string
-    pageViewCount?: number
-    duration?: number
-    startedAt: Date
-    endedAt?: Date
-  }) {
-    const existing = await this.ctx.db
+  /** The row that collects one browser's visits on one product, with no name on it. */
+  async getBrowserSession(externalSessionId: string, product: string = UNKNOWN_VISIT_PRODUCT) {
+    const [session] = await this.ctx.db
       .select()
       .from(visitorSessions)
-      .where(eq(visitorSessions.externalSessionId, data.externalSessionId))
+      .where(
+        and(
+          eq(visitorSessions.product, product),
+          eq(visitorSessions.externalSessionId, externalSessionId),
+          isNull(visitorSessions.contactId),
+        ),
+      )
       .limit(1)
+    return session ?? null
+  }
 
-    if (existing.length > 0) {
+  /**
+   * Stores what a product reports about one browser. The row never names a
+   * person: only `attachVisits` joins visits to one.
+   */
+  async upsertFromWebhook(
+    data: VisitDetails & {
+      externalSessionId: string
+      product?: string
+      pageViewCount?: number
+      startedAt: Date
+      endedAt?: Date
+    },
+  ) {
+    const product = data.product ?? UNKNOWN_VISIT_PRODUCT
+    const existing = await this.getBrowserSession(data.externalSessionId, product)
+
+    if (existing) {
       const [updated] = await this.ctx.db
         .update(visitorSessions)
         .set({
-          contactId: data.contactId ?? existing[0]?.contactId,
-          identified: data.identified ?? existing[0]?.identified,
-          pageViewCount: data.pageViewCount ?? existing[0]?.pageViewCount,
-          duration: data.duration ?? existing[0]?.duration,
-          endedAt: data.endedAt ?? existing[0]?.endedAt,
+          pageViewCount: data.pageViewCount ?? existing.pageViewCount,
+          duration: data.duration ?? existing.duration,
+          endedAt: data.endedAt ?? existing.endedAt,
         })
-        .where(eq(visitorSessions.externalSessionId, data.externalSessionId))
+        .where(eq(visitorSessions.id, existing.id))
         .returning()
       return updated ?? null
     }
 
-    const [created] = await this.ctx.db.insert(visitorSessions).values(data).returning()
+    const [created] = await this.ctx.db
+      .insert(visitorSessions)
+      .values({ ...data, product })
+      .returning()
     // biome-ignore lint/style/noNonNullAssertion: Drizzle .returning() always returns the inserted row
     return created!
   }
 
+  /**
+   * Joins to a person the visits that led to one conversion (a form, for
+   * example): those the same browser made on the same product in the
+   * `VISIT_JOIN_DAYS` days before it. They move to a row of their own, which
+   * does not keep the browser's id. The browser's row stays without a name, so
+   * nothing it does later reaches the person, and older visits stay behind.
+   *
+   * `reference` names the conversion. Repeating it returns the same row and
+   * joins nothing more. If the sender does not say the product, no earlier
+   * visit is joined: they cannot be shown to belong to it.
+   */
+  async attachVisits(
+    data: VisitDetails & {
+      externalSessionId: string
+      product?: string
+      contactId: string
+      convertedAt: Date
+      reference: string
+    },
+  ) {
+    const { externalSessionId, convertedAt, reference, ...details } = data
+    const product = data.product ?? UNKNOWN_VISIT_PRODUCT
+    const attachedId = `attached:${createHash('sha256').update(`${product}:${reference}`).digest('hex')}`
+
+    return this.ctx.db.transaction(async (tx) => {
+      const [already] = await tx
+        .select()
+        .from(visitorSessions)
+        .where(
+          and(
+            eq(visitorSessions.externalSessionId, attachedId),
+            isNotNull(visitorSessions.attachedAt),
+          ),
+        )
+        .limit(1)
+      if (already) return already
+
+      const [created] = await tx
+        .insert(visitorSessions)
+        .values({
+          ...details,
+          externalSessionId: attachedId,
+          product,
+          identified: true,
+          attachedAt: new Date(),
+          startedAt: convertedAt,
+          endedAt: convertedAt,
+        })
+        .returning()
+      // biome-ignore lint/style/noNonNullAssertion: Drizzle .returning() always returns the inserted row
+      const attached = created!
+      if (product === UNKNOWN_VISIT_PRODUCT) return attached
+
+      const browser = await new VisitorTrackingService(
+        withTransaction(this.ctx, tx),
+      ).getBrowserSession(externalSessionId, product)
+      if (!browser) return attached
+
+      const moved = await tx
+        .update(visitorPageViews)
+        .set({ sessionId: attached.id })
+        .where(
+          and(
+            eq(visitorPageViews.sessionId, browser.id),
+            gte(
+              visitorPageViews.viewedAt,
+              new Date(convertedAt.getTime() - VISIT_JOIN_DAYS * DAY_MS),
+            ),
+            lte(visitorPageViews.viewedAt, convertedAt),
+          ),
+        )
+        .returning({ viewedAt: visitorPageViews.viewedAt })
+      if (moved.length === 0) return attached
+
+      await tx
+        .update(visitorSessions)
+        .set({
+          pageViewCount: sql`greatest(${visitorSessions.pageViewCount} - ${moved.length}, 0)`,
+        })
+        .where(eq(visitorSessions.id, browser.id))
+      const [updated] = await tx
+        .update(visitorSessions)
+        .set({
+          pageViewCount: moved.length,
+          startedAt: new Date(Math.min(...moved.map((view) => view.viewedAt.getTime()))),
+        })
+        .where(eq(visitorSessions.id, attached.id))
+        .returning()
+      return updated ?? attached
+    })
+  }
+
+  /** Adds a visit to a browser's row, never to a person's. */
   async recordPageView(data: {
     sessionId: string
     url: string
@@ -109,6 +248,15 @@ export class VisitorTrackingService {
     duration?: number
     viewedAt?: Date
   }) {
+    const [session] = await this.ctx.db
+      .select({ contactId: visitorSessions.contactId })
+      .from(visitorSessions)
+      .where(eq(visitorSessions.id, data.sessionId))
+      .limit(1)
+    if (session?.contactId) {
+      throw new ConflictError('A visit cannot be added to a session already joined to a contact')
+    }
+
     const [pageView] = await this.ctx.db.insert(visitorPageViews).values(data).returning()
     // biome-ignore lint/style/noNonNullAssertion: Drizzle .returning() always returns the inserted row
     return pageView!

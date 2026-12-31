@@ -130,7 +130,8 @@ const mockGetDefaultPipeline = vi.fn().mockResolvedValue({ id: 'pipeline-1' })
 const mockGetStages = vi.fn().mockResolvedValue([{ id: 'stage-1' }])
 const mockCreateLead = vi.fn().mockResolvedValue(mockLead)
 const mockRecordConversion = vi.fn().mockResolvedValue({ id: 'conversion-1' })
-const mockUpsertSession = vi.fn().mockResolvedValue(mockVisitorSession)
+const mockUpsertSession = vi.fn().mockResolvedValue({ id: 'browser-row-1' })
+const mockAttachVisits = vi.fn().mockResolvedValue(mockVisitorSession)
 const mockCreateNote = vi.fn().mockResolvedValue({ id: 'note-1' })
 const mockRecordPageView = vi.fn().mockResolvedValue({ id: 'page-view-1' })
 
@@ -156,6 +157,7 @@ vi.mock('@phynd/services', () => ({
   })),
   VisitorTrackingService: vi.fn().mockImplementation(() => ({
     upsertFromWebhook: mockUpsertSession,
+    attachVisits: mockAttachVisits,
     recordPageView: mockRecordPageView,
   })),
 }))
@@ -225,7 +227,8 @@ beforeEach(() => {
   mockGetStages.mockClear().mockResolvedValue([{ id: 'stage-1' }])
   mockCreateLead.mockClear().mockResolvedValue(mockLead)
   mockRecordConversion.mockClear().mockResolvedValue({ id: 'conversion-1' })
-  mockUpsertSession.mockClear().mockResolvedValue(mockVisitorSession)
+  mockUpsertSession.mockClear().mockResolvedValue({ id: 'browser-row-1' })
+  mockAttachVisits.mockClear().mockResolvedValue(mockVisitorSession)
   mockRecordPageView.mockClear().mockResolvedValue({ id: 'page-view-1' })
   mockCreateNote.mockClear().mockResolvedValue({ id: 'note-1' })
   mockSelectLimit.mockReset().mockResolvedValue([])
@@ -267,9 +270,20 @@ describe('POST /api/webhooks/avala', () => {
     expect(mockCreateLead).toHaveBeenCalledWith(
       expect.objectContaining({ contactId: 'contact-1', source: 'marketing_contact' }),
     )
-    expect(mockUpsertSession).toHaveBeenCalledWith(
-      expect.objectContaining({ externalSessionId: 'avala-session-1', contactId: 'contact-1' }),
-    )
+    // Only `attachVisits` joins visits to a person, and it holds the 90-day limit.
+    expect(mockUpsertSession).not.toHaveBeenCalled()
+    expect(mockAttachVisits).toHaveBeenCalledTimes(1)
+    expect(mockAttachVisits).toHaveBeenCalledWith({
+      externalSessionId: 'avala-session-1',
+      product: 'avala',
+      contactId: 'contact-1',
+      convertedAt: new Date('2026-05-26T12:00:00.000Z'),
+      reference: 'avala:lead.captured:lead:lead-1:v1',
+      referrer: '/contacto',
+      utmSource: 'boletin',
+      utmMedium: undefined,
+      utmCampaign: undefined,
+    })
     expect(mockUpdateSet).toHaveBeenCalledWith(
       expect.objectContaining({
         contactId: 'contact-1',
@@ -286,6 +300,45 @@ describe('POST /api/webhooks/avala', () => {
       provider: 'avala',
       eventType: 'avala.lead.captured',
     })
+  })
+
+  it('stores a visit or a search with no name on it, under Avala', async () => {
+    const base = { ...makeLeadEvent(), occurred_at: '2026-05-27T09:00:00.000Z' }
+    const events = [
+      {
+        event_type: 'avala.visitor.page_viewed',
+        payload: { sessionId: 'avala-session-1', url: '/contacto', title: 'page_view' },
+      },
+      {
+        event_type: 'avala.search.performed',
+        payload: { sessionId: 'avala-session-1', query: 'soldadura' },
+      },
+    ]
+    for (const [i, event] of events.entries()) {
+      const res = await POST(
+        signedRequest(JSON.stringify({ ...base, ...event, event_id: `visit-${i}` })),
+      )
+      expect(res.status).toBe(200)
+    }
+
+    expect(mockAttachVisits).not.toHaveBeenCalled()
+    expect(mockUpsertSession).toHaveBeenCalledTimes(2)
+    for (const [row] of mockUpsertSession.mock.calls) {
+      expect(row).toMatchObject({ externalSessionId: 'avala-session-1', product: 'avala' })
+      expect(row).not.toHaveProperty('contactId')
+    }
+    expect(mockRecordPageView).toHaveBeenCalledTimes(2)
+  })
+
+  it('joins no visit when the form carries no identifier (the person asked not to be measured)', async () => {
+    const event = makeLeadEvent()
+    ;(event.payload as { attribution: Record<string, unknown> }).attribution.sessionId = null
+    const res = await POST(signedRequest(JSON.stringify(event)))
+    expect(res.status).toBe(200)
+    expect(mockAttachVisits).not.toHaveBeenCalled()
+    expect(mockUpdateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ contactId: 'contact-1', visitorSessionId: undefined }),
+    )
   })
 
   it('keeps the message, lead type and context: attribution on the lead, a note on the lead', async () => {

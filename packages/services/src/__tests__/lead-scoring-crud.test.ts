@@ -10,6 +10,7 @@ vi.mock('drizzle-orm', () => ({
   and: vi.fn((...args: unknown[]) => ({ _tag: 'and', args })),
   eq: vi.fn((col: unknown, val: unknown) => ({ _tag: 'eq', col, val })),
   gt: vi.fn((col: unknown, val: unknown) => ({ _tag: 'gt', col, val })),
+  isNotNull: vi.fn((col: unknown) => ({ _tag: 'isNotNull', col })),
   sql: Object.assign(
     vi.fn((strings: TemplateStringsArray, ...values: unknown[]) => ({
       _tag: 'sql',
@@ -41,6 +42,7 @@ vi.mock('@phynd/db/schema', () => ({
     url: 'visitorPageViews.url',
   },
   visitorSessions: {
+    attachedAt: 'visitorSessions.attachedAt',
     contactId: 'visitorSessions.contactId',
     id: 'visitorSessions.id',
     pageViewCount: 'visitorSessions.pageViewCount',

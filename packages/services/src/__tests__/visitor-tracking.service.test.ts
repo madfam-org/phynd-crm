@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { VisitorTrackingService } from '../visitor-tracking/visitor-tracking.service'
+import {
+  VISIT_JOIN_DAYS,
+  VisitorTrackingService,
+} from '../visitor-tracking/visitor-tracking.service'
 import { type MockDatabase, createTestContext, makePageView, makeVisitorSession } from './helpers'
 
 vi.mock('@phynd/config/features', () => ({
@@ -10,11 +13,15 @@ vi.mock('drizzle-orm', () => ({
   and: vi.fn((...args: unknown[]) => ({ _tag: 'and', args })),
   desc: vi.fn((col: unknown) => ({ _tag: 'desc', col })),
   eq: vi.fn((col: unknown, val: unknown) => ({ _tag: 'eq', col, val })),
+  gte: vi.fn((col: unknown, val: unknown) => ({ _tag: 'gte', col, val })),
+  isNotNull: vi.fn((col: unknown) => ({ _tag: 'isNotNull', col })),
   isNull: vi.fn((col: unknown) => ({ _tag: 'isNull', col })),
+  lte: vi.fn((col: unknown, val: unknown) => ({ _tag: 'lte', col, val })),
   sql: vi.fn(() => ({ _tag: 'sql' })),
 }))
 
 vi.mock('@phynd/db/schema', () => ({
+  UNKNOWN_VISIT_PRODUCT: 'unknown',
   leads: {
     contactId: 'leads.contactId',
     id: 'leads.id',
@@ -25,6 +32,7 @@ vi.mock('@phynd/db/schema', () => ({
     viewedAt: 'visitorPageViews.viewedAt',
   },
   visitorSessions: {
+    attachedAt: 'visitorSessions.attachedAt',
     contactId: 'visitorSessions.contactId',
     duration: 'visitorSessions.duration',
     endedAt: 'visitorSessions.endedAt',
@@ -32,6 +40,7 @@ vi.mock('@phynd/db/schema', () => ({
     id: 'visitorSessions.id',
     identified: 'visitorSessions.identified',
     pageViewCount: 'visitorSessions.pageViewCount',
+    product: 'visitorSessions.product',
     startedAt: 'visitorSessions.startedAt',
   },
 }))
@@ -111,16 +120,136 @@ describe('VisitorTrackingService', () => {
     })
   })
 
+  /** One result per query, in the order the service makes them. */
+  function answerInOrder(...results: unknown[][]) {
+    let call = 0
+    mockDb._qb.then.mockImplementation((resolve: (v: unknown) => void) =>
+      Promise.resolve(results[call++] ?? []).then(resolve),
+    )
+  }
+
+  // -------------------------------------------------------------------------
+  // upsertFromWebhook()
+  // -------------------------------------------------------------------------
+  describe('upsertFromWebhook()', () => {
+    it('looks only for the nameless row of that browser on that product', async () => {
+      const row = makeVisitorSession({ product: 'avala' })
+      answerInOrder([row], [row])
+      await service.upsertFromWebhook({
+        externalSessionId: 'browser-1',
+        product: 'avala',
+        pageViewCount: 1,
+        startedAt: new Date(),
+      })
+      expect(mockDb._qb.where).toHaveBeenNthCalledWith(1, {
+        _tag: 'and',
+        args: [
+          { _tag: 'eq', col: 'visitorSessions.product', val: 'avala' },
+          { _tag: 'eq', col: 'visitorSessions.externalSessionId', val: 'browser-1' },
+          { _tag: 'isNull', col: 'visitorSessions.contactId' },
+        ],
+      })
+      expect(mockDb.insert).not.toHaveBeenCalled()
+      expect(mockDb._qb.set.mock.calls[0]?.[0]).not.toHaveProperty('contactId')
+    })
+
+    it('says the product is unknown when the sender does not name one', async () => {
+      answerInOrder([], [makeVisitorSession()])
+      await service.upsertFromWebhook({ externalSessionId: 'browser-1', startedAt: new Date() })
+      expect(mockDb._qb.values).toHaveBeenCalledWith(
+        expect.objectContaining({ externalSessionId: 'browser-1', product: 'unknown' }),
+      )
+    })
+  })
+
+  // -------------------------------------------------------------------------
+  // attachVisits()
+  // -------------------------------------------------------------------------
+  describe('attachVisits()', () => {
+    const FORM_AT = new Date('2026-12-30T18:00:00.000Z')
+    const form = {
+      contactId: 'contact-001',
+      convertedAt: FORM_AT,
+      externalSessionId: 'browser-1',
+      product: 'avala',
+      reference: 'lead-1',
+    }
+
+    it('moves the visits of the 90 days before the form to a row of their own', async () => {
+      const first = new Date('2026-11-01T10:00:00.000Z')
+      const attached = makeVisitorSession({ id: 'attached-1' })
+      answerInOrder(
+        [], // not joined yet
+        [attached], // the person's row
+        [makeVisitorSession({ id: 'browser-row' })],
+        [{ viewedAt: FORM_AT }, { viewedAt: first }], // the visits moved
+        [],
+        [{ ...attached, pageViewCount: 2 }],
+      )
+
+      const result = await service.attachVisits(form)
+
+      expect(result).toMatchObject({ id: 'attached-1', pageViewCount: 2 })
+      expect(VISIT_JOIN_DAYS).toBe(90)
+      expect(mockDb._qb.where).toHaveBeenNthCalledWith(3, {
+        _tag: 'and',
+        args: [
+          { _tag: 'eq', col: 'visitorPageViews.sessionId', val: 'browser-row' },
+          {
+            _tag: 'gte',
+            col: 'visitorPageViews.viewedAt',
+            val: new Date('2026-10-01T18:00:00.000Z'),
+          },
+          { _tag: 'lte', col: 'visitorPageViews.viewedAt', val: FORM_AT },
+        ],
+      })
+      expect(mockDb._qb.set).toHaveBeenNthCalledWith(1, { sessionId: 'attached-1' })
+      expect(mockDb._qb.set).toHaveBeenNthCalledWith(3, { pageViewCount: 2, startedAt: first })
+      expect(mockDb.transaction).toHaveBeenCalledTimes(1)
+    })
+
+    it("does not write the browser's id beside the person", async () => {
+      answerInOrder([], [makeVisitorSession()], [])
+      await service.attachVisits(form)
+      const row = mockDb._qb.values.mock.calls[0]?.[0] as Record<string, unknown>
+      expect(row).toMatchObject({ contactId: 'contact-001', identified: true, product: 'avala' })
+      expect(row.attachedAt).toBeInstanceOf(Date)
+      expect(JSON.stringify(row)).not.toContain('browser-1')
+    })
+
+    it('joins nothing more when the same form is repeated', async () => {
+      const earlier = makeVisitorSession({ id: 'attached-1' })
+      answerInOrder([earlier])
+      expect(await service.attachVisits(form)).toEqual(earlier)
+      expect(mockDb.insert).not.toHaveBeenCalled()
+      expect(mockDb.update).not.toHaveBeenCalled()
+    })
+
+    it('joins no earlier visit when the product is not known', async () => {
+      const attached = makeVisitorSession({ id: 'attached-1' })
+      answerInOrder([], [attached])
+      expect(await service.attachVisits({ ...form, product: undefined })).toEqual(attached)
+      expect(mockDb.update).not.toHaveBeenCalled()
+    })
+  })
+
   // -------------------------------------------------------------------------
   // identifySession()
   // -------------------------------------------------------------------------
   describe('identifySession()', () => {
-    it('links a session to a contact', async () => {
-      const identified = makeVisitorSession({ contactId: 'contact-001', identified: true })
-      mockDb._qb._result = [identified]
-      const result = await service.identifySession('session-001', 'contact-001')
-      expect(result).toEqual(identified)
-      expect(mockDb.update).toHaveBeenCalled()
+    it("joins the browser's recent visits to the contact, not the browser", async () => {
+      const attached = makeVisitorSession({ contactId: 'contact-001', id: 'attached-1' })
+      answerInOrder([makeVisitorSession({ product: 'avala' })], [], [attached], [])
+      expect(await service.identifySession('session-001', 'contact-001')).toEqual(attached)
+      expect(mockDb.insert).toHaveBeenCalledTimes(1)
+      expect(mockDb.update).not.toHaveBeenCalled()
+    })
+
+    it("leaves a row that is already somebody's as it is", async () => {
+      answerInOrder([makeVisitorSession({ contactId: 'contact-009' })])
+      expect(await service.identifySession('session-001', 'contact-001')).toBeNull()
+      expect(mockDb.insert).not.toHaveBeenCalled()
+      expect(mockDb.update).not.toHaveBeenCalled()
     })
 
     it('returns null when session not found', async () => {
@@ -143,6 +272,14 @@ describe('VisitorTrackingService', () => {
       })
       expect(result).toBeDefined()
       expect(mockDb.insert).toHaveBeenCalled()
+    })
+
+    it('refuses to add a visit to a row joined to a contact', async () => {
+      mockDb._qb._result = [{ contactId: 'contact-001' }]
+      await expect(
+        service.recordPageView({ sessionId: 'session-001', url: 'https://example.com/later' }),
+      ).rejects.toThrow('already joined to a contact')
+      expect(mockDb.insert).not.toHaveBeenCalled()
     })
   })
 

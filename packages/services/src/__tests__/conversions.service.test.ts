@@ -44,6 +44,10 @@ vi.mock('@phynd/db/schema', () => ({
     id: 'offers.id',
     status: 'offers.status',
   },
+  visitorSessions: {
+    attachedAt: 'visitorSessions.attachedAt',
+    id: 'visitorSessions.id',
+  },
 }))
 
 // ---------------------------------------------------------------------------
@@ -83,6 +87,28 @@ describe('ConversionsService', () => {
 
       expect(result).toEqual(conversion)
       expect(mockDb.insert).toHaveBeenCalled()
+    })
+
+    it("refuses to point a person's conversion to a browser's own visits", async () => {
+      mockDb._qb._result = [{ attachedAt: null }]
+      await expect(
+        service.recordConversion({
+          contactId: 'contact-001',
+          type: 'visitor_to_lead',
+          visitorSessionId: 'browser-row',
+        }),
+      ).rejects.toThrow('not joined to a contact')
+      expect(mockDb.insert).not.toHaveBeenCalled()
+    })
+
+    it('accepts visits that were joined to a person', async () => {
+      mockDb._qb._result = [{ attachedAt: new Date() }]
+      await service.recordConversion({
+        contactId: 'contact-001',
+        type: 'visitor_to_lead',
+        visitorSessionId: 'attached-row',
+      })
+      expect(mockDb.insert).toHaveBeenCalledTimes(1)
     })
 
     it('triggers auto-redemption when campaignId is provided', async () => {

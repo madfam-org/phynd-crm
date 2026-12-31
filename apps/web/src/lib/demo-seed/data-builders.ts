@@ -318,9 +318,11 @@ export function buildVisitorSessionData(prefix: string) {
     {
       id: `${prefix}-vs1`,
       externalSessionId: `${prefix}-sess-001`,
+      product: 'phynd',
       fingerprint: 'fp-demo-1',
       contactId: `${prefix}-c1`,
       identified: true,
+      attachedAt: daysAgo(18),
       deviceType: 'desktop',
       browser: 'Chrome',
       os: 'macOS',
@@ -335,6 +337,7 @@ export function buildVisitorSessionData(prefix: string) {
     {
       id: `${prefix}-vs2`,
       externalSessionId: `${prefix}-sess-002`,
+      product: 'phynd',
       fingerprint: 'fp-demo-2',
       identified: false,
       deviceType: 'mobile',
@@ -351,9 +354,11 @@ export function buildVisitorSessionData(prefix: string) {
     {
       id: `${prefix}-vs3`,
       externalSessionId: `${prefix}-sess-003`,
+      product: 'phynd',
       fingerprint: 'fp-demo-3',
       contactId: `${prefix}-c4`,
       identified: true,
+      attachedAt: daysAgo(5),
       deviceType: 'desktop',
       browser: 'Firefox',
       os: 'Windows',

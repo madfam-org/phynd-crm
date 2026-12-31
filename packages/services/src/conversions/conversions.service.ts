@@ -1,6 +1,7 @@
-import { campaigns, conversions, offers } from '@phynd/db/schema'
+import { campaigns, conversions, offers, visitorSessions } from '@phynd/db/schema'
 import { eq, sql } from 'drizzle-orm'
 import type { ServiceContext } from '../context'
+import { ValidationError } from '../errors'
 
 export class ConversionsService {
   constructor(private readonly ctx: ServiceContext) {}
@@ -15,6 +16,10 @@ export class ConversionsService {
     value?: string
     metadata?: Record<string, unknown>
   }) {
+    if (data.visitorSessionId && (data.contactId || data.leadId || data.opportunityId)) {
+      await this.assertVisitsWereJoined(data.visitorSessionId)
+    }
+
     const [conversion] = await this.ctx.db.insert(conversions).values(data).returning()
     // biome-ignore lint/style/noNonNullAssertion: Drizzle .returning() always returns the inserted row
     const created = conversion!
@@ -61,6 +66,22 @@ export class ConversionsService {
         totalValue: 0,
       }
     )
+  }
+
+  /**
+   * A conversion that names a person may point only to visits joined to one
+   * (`VisitorTrackingService.attachVisits`). Pointing to a browser's row would
+   * tie to that person everything the browser did and will do.
+   */
+  private async assertVisitsWereJoined(visitorSessionId: string) {
+    const [session] = await this.ctx.db
+      .select({ attachedAt: visitorSessions.attachedAt })
+      .from(visitorSessions)
+      .where(eq(visitorSessions.id, visitorSessionId))
+      .limit(1)
+    if (!session?.attachedAt) {
+      throw new ValidationError('The visitor session is not joined to a contact')
+    }
   }
 
   private async autoRedeemOffer(campaignId: string) {

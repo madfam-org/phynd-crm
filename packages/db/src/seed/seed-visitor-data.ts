@@ -10,9 +10,11 @@ export async function seedVisitorData(db: Db, ids: SeedIds) {
     .values([
       {
         externalSessionId: 'sess-001',
+        product: 'phynd',
         fingerprint: 'fp-abc123',
         contactId: c[0]?.id,
         identified: true,
+        attachedAt: new Date('2025-02-10T15:00:00Z'),
         deviceType: 'desktop',
         browser: 'Chrome',
         os: 'macOS',
@@ -25,6 +27,7 @@ export async function seedVisitorData(db: Db, ids: SeedIds) {
       },
       {
         externalSessionId: 'sess-002',
+        product: 'phynd',
         fingerprint: 'fp-def456',
         identified: false,
         deviceType: 'mobile',
@@ -39,9 +42,11 @@ export async function seedVisitorData(db: Db, ids: SeedIds) {
       },
       {
         externalSessionId: 'sess-003',
+        product: 'phynd',
         fingerprint: 'fp-ghi789',
         contactId: c[3]?.id,
         identified: true,
+        attachedAt: new Date('2025-02-12T12:00:00Z'),
         deviceType: 'desktop',
         browser: 'Firefox',
         os: 'Windows',

@@ -617,7 +617,8 @@ describe.skipIf(!ENABLED)('visits after a form or sign-in, refusal and terms, on
         ])
         expect(await left()).toEqual([])
       }
-    })
+      // Ten rounds on a real database: more than the default five seconds on a busy machine.
+    }, 30_000)
 
     it('of measurement leaves other browsers alone', async () => {
       await send('visitor.measurement_refused', at(0), { sessionId: 'browser-two' })

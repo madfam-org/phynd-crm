@@ -537,6 +537,31 @@ describe.skipIf(!ENABLED)('visits after a form or sign-in, refusal and terms, on
       await visit('/rezagada', at(3))
       expect(await joinedPages(ANA)).toEqual(['/unida'])
     })
+
+    it('of measurement keeps the visits joined before the limit, which carry the browser id', async () => {
+      await form('lead-1', ANA, FORM_AT, null)
+      const [older] = await db
+        .insert(visitorSessions)
+        .values({
+          externalSessionId: BROWSER,
+          product: 'avala',
+          contactId: (await contactOf(ANA)).id,
+          identified: true,
+          startedAt: at(-1),
+        })
+        .returning()
+      await db
+        .insert(visitorPageViews)
+        .values({
+          sessionId: older?.id ?? '',
+          url: 'https://avala.studio/antigua',
+          viewedAt: at(-1),
+        })
+      await visit('/sin-nombre', at(1))
+      await send('visitor.measurement_refused', at(2), { sessionId: BROWSER })
+      expect(await joinedPages(ANA)).toEqual(['/antigua'])
+      expect(await namelessPages()).toEqual([])
+    })
   })
 
   describe('terms', () => {

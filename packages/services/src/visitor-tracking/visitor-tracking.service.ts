@@ -50,6 +50,12 @@ interface VisitedPage {
 }
 
 type SessionRow = typeof visitorSessions.$inferSelect
+type BrowserReport = VisitDetails & {
+  externalSessionId: string
+  product: string
+  startedAt: Date
+  endedAt?: Date
+}
 
 const daysFrom = (moment: Date, days: number) => new Date(moment.getTime() + days * DAY_MS)
 
@@ -151,37 +157,52 @@ export class VisitorTrackingService {
       endedAt?: Date
     },
   ) {
-    const product = data.product ?? UNKNOWN_VISIT_PRODUCT
-    const existing = await this.getBrowserSession(data.externalSessionId, product)
+    const values = { ...data, product: data.product ?? UNKNOWN_VISIT_PRODUCT }
+    // Two first visits can arrive at once: the one that does not create the row
+    // waits for the other, and then finds it.
+    const row =
+      (await this.updateBrowserRow(values)) ??
+      (await this.createBrowserRow(values)) ??
+      (await this.updateBrowserRow(values))
+    if (!row) throw new Error("The browser's row was deleted while its visit was being stored")
+    return row
+  }
 
-    if (existing) {
-      const [updated] = await this.ctx.db
-        .update(visitorSessions)
-        .set({
-          duration: data.duration ?? existing.duration,
-          endedAt: data.endedAt ?? existing.endedAt,
-          deviceType: data.deviceType ?? existing.deviceType,
-          browser: data.browser ?? existing.browser,
-          os: data.os ?? existing.os,
-          language: data.language ?? existing.language,
-          ipCountry: data.ipCountry ?? existing.ipCountry,
-          // The site it came from the first time; older rows may hold a label.
-          referrer: isSite(existing.referrer)
-            ? existing.referrer
-            : (data.referrer ?? existing.referrer),
-        })
-        .where(eq(visitorSessions.id, existing.id))
-        .returning()
-      // Deleted a moment ago (a refusal, or its term): the visit starts a new row.
-      if (updated) return updated
-    }
+  private async updateBrowserRow(data: BrowserReport): Promise<SessionRow | null> {
+    const existing = await this.getBrowserSession(data.externalSessionId, data.product)
+    if (!existing) return null
+    const [updated] = await this.ctx.db
+      .update(visitorSessions)
+      .set({
+        duration: data.duration ?? existing.duration,
+        endedAt: data.endedAt ?? existing.endedAt,
+        deviceType: data.deviceType ?? existing.deviceType,
+        browser: data.browser ?? existing.browser,
+        os: data.os ?? existing.os,
+        language: data.language ?? existing.language,
+        ipCountry: data.ipCountry ?? existing.ipCountry,
+        // The site it came from the first time; older rows may hold a label.
+        referrer: isSite(existing.referrer)
+          ? existing.referrer
+          : (data.referrer ?? existing.referrer),
+      })
+      .where(eq(visitorSessions.id, existing.id))
+      .returning()
+    // None if it was deleted a moment ago: a refusal, or its term.
+    return updated ?? null
+  }
 
+  /** Null if another visit has just created it. */
+  private async createBrowserRow(data: BrowserReport): Promise<SessionRow | null> {
     const [created] = await this.ctx.db
       .insert(visitorSessions)
-      .values({ ...data, product })
+      .values(data)
+      .onConflictDoNothing({
+        target: [visitorSessions.product, visitorSessions.externalSessionId],
+        where: sql`contact_id IS NULL`,
+      })
       .returning()
-    // biome-ignore lint/style/noNonNullAssertion: Drizzle .returning() always returns the inserted row
-    return created!
+    return created ?? null
   }
 
   /**
@@ -221,7 +242,7 @@ export class VisitorTrackingService {
       const follows = joinLater === true && laterVisitsJoin(product)
       if (already && !(follows && isLaterThan(convertedAt, already.endedAt))) return already
 
-      const browser = await service.lockBrowserSession(externalSessionId, product)
+      const browser = await service.holdBrowserRow(externalSessionId, product, follows, convertedAt)
       const attached =
         already ??
         (await service.insertAttached({
@@ -314,9 +335,19 @@ export class VisitorTrackingService {
     return other !== undefined
   }
 
-  /** The browser's row, held until the transaction ends, so no visit slips in between. */
-  private async lockBrowserSession(externalSessionId: string, product: string) {
+  /**
+   * The browser's row, held until the transaction ends, so no visit slips in
+   * between. If its later visits will join, it is created when there is none:
+   * its first visit may be arriving at this moment.
+   */
+  private async holdBrowserRow(
+    externalSessionId: string,
+    product: string,
+    follows: boolean,
+    startedAt: Date,
+  ): Promise<SessionRow | null> {
     if (product === UNKNOWN_VISIT_PRODUCT) return null
+    if (follows) return this.upsertFromWebhook({ externalSessionId, product, startedAt })
     const [session] = await this.ctx.db
       .select()
       .from(visitorSessions)

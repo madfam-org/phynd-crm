@@ -200,6 +200,45 @@ describe.skipIf(!ENABLED)('visits after a form or sign-in, refusal and terms, on
       expect(await namelessPages()).toEqual([])
     })
 
+    it('a form and the first visit of a new browser at the same moment wait for each other', async () => {
+      await form('lead-0', ANA, at(-200), null)
+      const contactId = (await contactOf(ANA)).id
+      const work = {
+        form: (ctx: ReturnType<typeof serviceContext>, externalSessionId: string) =>
+          new VisitorTrackingService(ctx).attachVisits({
+            externalSessionId,
+            product: 'avala',
+            contactId,
+            convertedAt: FORM_AT,
+            reference: externalSessionId,
+            joinLater: true,
+          }),
+        visit: (ctx: ReturnType<typeof serviceContext>, externalSessionId: string) =>
+          new VisitorTrackingService(ctx).recordVisit(
+            { externalSessionId, product: 'avala', startedAt: at(0, 1) },
+            [{ url: `https://avala.studio/${externalSessionId}`, viewedAt: at(0, 1) }],
+          ),
+      }
+      const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
+      for (const [first, second] of [
+        ['form', 'visit'],
+        ['visit', 'form'],
+      ] as const) {
+        const browser = `${first}-first`
+        await Promise.all([
+          db.transaction(async (tx) => {
+            await work[first](withTransaction(serviceContext(), tx), browser)
+            await wait(250)
+          }),
+          wait(80).then(async () => {
+            await work[second](serviceContext(), browser)
+          }),
+        ])
+      }
+      expect((await joinedPages(ANA)).sort()).toEqual(['/form-first', '/visit-first'])
+      expect(await namelessPages()).toEqual([])
+    })
+
     it('leaves alone the visits of another product with the same browser id', async () => {
       await form('lead-1', ANA)
       await new VisitorTrackingService(serviceContext()).recordVisit(
@@ -217,6 +256,19 @@ describe.skipIf(!ENABLED)('visits after a form or sign-in, refusal and terms, on
       expect(await joinedPages(ANA)).toEqual(['/unida'])
       expect(await namelessPages()).toEqual(['/sin-nombre'])
     })
+  })
+
+  it('stores every visit of a new browser when they arrive at the same moment', async () => {
+    for (let round = 0; round < 6; round++) {
+      const browser = `browser-new-${round}`
+      const all = Array.from({ length: 10 }, (_, n) => visit(`/junta-${n}`, at(1, n), browser))
+      expect(await Promise.all(all)).toEqual(Array(10).fill('processed'))
+      const rows = await db
+        .select()
+        .from(visitorSessions)
+        .where(eq(visitorSessions.externalSessionId, browser))
+      expect(rows.map((row) => row.pageViewCount)).toEqual([10])
+    }
   })
 
   it('off, a sign-in joins nothing and a form of that time is never followed', async () => {

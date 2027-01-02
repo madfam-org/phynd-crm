@@ -34,6 +34,21 @@ function nextWithFrameHeaders(pathname: string, requestHeaders: Headers) {
   return response
 }
 
+// Staff entry precedes the demo exception. Returning to the ordinary root
+// stops at manual login if the browser did not keep the new session.
+function appRootResponse(req: NextRequest, target: string) {
+  const startSignIn =
+    target === '/login' &&
+    req.method === 'GET' &&
+    req.nextUrl.search === '?sso=1' &&
+    !req.headers.has('next-router-prefetch') &&
+    !req.headers.has('rsc') &&
+    !/prefetch|prerender/i.test(`${req.headers.get('purpose')} ${req.headers.get('sec-purpose')}`)
+  const response = NextResponse.redirect(externalUrl(startSignIn ? '/login?sso=1' : target, req))
+  response.headers.set('Cache-Control', 'no-store')
+  return response
+}
+
 const authMiddleware = auth((req) => {
   const isLoggedIn = !!req.auth?.user
   const { pathname } = req.nextUrl
@@ -77,7 +92,7 @@ const authMiddleware = auth((req) => {
   }
 
   if (appRootRedirect) {
-    return NextResponse.redirect(externalUrl(appRootRedirect, req))
+    return appRootResponse(req, appRootRedirect)
   }
 
   // Demo users can access dashboard pages without auth (only where the demo is enabled)

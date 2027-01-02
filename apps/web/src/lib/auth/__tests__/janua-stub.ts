@@ -163,7 +163,11 @@ export async function createJanuaSignInHarness() {
     [customFetch]: stub.fetch,
   } as Provider
   const { handlers } = NextAuth({ ...authConfig, secret: SECRET, providers: [stubbedJanua] })
-  return { stub, handlers, signIn: (user: StubUser) => signIn(stub, handlers, user) }
+  return {
+    stub,
+    handlers,
+    signIn: (user: StubUser, path = '/overview') => signIn(stub, handlers, user, path),
+  }
 }
 
 type Handlers = ReturnType<typeof NextAuth>['handlers']
@@ -189,7 +193,7 @@ export async function readSession(handlers: Handlers, jar: CookieJar) {
 }
 
 /** Runs one complete browser sign-in and returns the jar holding the session. */
-async function signIn(stub: JanuaStub, handlers: Handlers, user: StubUser) {
+async function signIn(stub: JanuaStub, handlers: Handlers, user: StubUser, path: string) {
   const jar = new CookieJar()
 
   const csrfRes = await handlers.GET(request('/api/auth/csrf', jar))
@@ -200,7 +204,7 @@ async function signIn(stub: JanuaStub, handlers: Handlers, user: StubUser) {
     request('/api/auth/signin/janua', jar, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ csrfToken, callbackUrl: `${ORIGIN}/overview` }).toString(),
+      body: new URLSearchParams({ csrfToken, callbackUrl: `${ORIGIN}${path}` }).toString(),
     }),
   )
   jar.store(signInRes)
@@ -211,7 +215,7 @@ async function signIn(stub: JanuaStub, handlers: Handlers, user: StubUser) {
   const callback = new URL(stub.authorize(authorizationUrl))
   const callbackRes = await handlers.GET(request(`${callback.pathname}${callback.search}`, jar))
   jar.store(callbackRes)
-  expect(callbackRes.headers.get('location')).toBe(`${ORIGIN}/overview`)
+  expect(callbackRes.headers.get('location')).toBe(`${ORIGIN}${path}`)
   expect(jar.get(SESSION_COOKIE)).toBeTruthy()
 
   return jar

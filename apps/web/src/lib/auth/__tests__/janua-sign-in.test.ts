@@ -45,6 +45,11 @@ describe('Janua sign-in → session user id', () => {
     expect(second?.user?.id).toBe(alice.sub)
   })
 
+  it('returns to the plain application root with a verified session on staff entry', async () => {
+    const jar = await harness.signIn(alice, '/')
+    expect((await readSession(jar))?.user?.id).toBe(alice.sub)
+  })
+
   it('keeps the id stable across later session reads', async () => {
     const jar = await signIn(alice)
     const reads = [await readSession(jar), await readSession(jar), await readSession(jar)]
